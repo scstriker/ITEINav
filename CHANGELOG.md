@@ -10,6 +10,7 @@
 <!-- ITEINav modification: bootstrap delivery, upstream releases retained below. -->
 - ITEI-001：建立固定上游二开基线、项目规范、需求/技术/验收文档和三项 ADR。基线测试 2,133 项与 API 冒烟 109 项通过。Windows smoke 清理加入文件锁重试；验证记录见 `docs/verification/BOOTSTRAP.md`。身份和团队版业务仍在后续阶段。
 - ITEI-002 本地阶段：新增独立身份 Worker、账号管理、OIDC ES256、首次初始化工具、普通 Web 和 Agent 联调样例。全量 2,146 项测试、类型检查、构建及新增 Workers/D1 smoke 通过；样例覆盖 SSE/WebSocket 和停用后的旧连接关闭。真实 Access、Tunnel 和网络验收待执行，未切换导航认证或改造业务 UI。
+- ITEI-002 接入预检：识别 Cloudflare 的 `access_not_enabled`，区分服务未开通与权限不足。真实 API 已复核该结果；套餐激活及云端联调按用户决定保留待办。
 
 - **首页书签删除确认弹窗**：确认层级提高到编辑窗口之上，避免右键编辑书签后点击删除时，二次确认被编辑窗口遮挡。
 

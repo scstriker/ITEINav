@@ -34,6 +34,9 @@ const checks = await Promise.all(Object.entries(endpoints).map(async ([name, end
     })
     const body = await response.json()
     const result = { name, status: response.status, success: response.ok && body.success === true }
+    if (!result.success && body.errors?.some(error => String(error.message).includes('access.api.error.not_enabled'))) {
+      result.reason = 'access_not_enabled'
+    }
     if (result.success && name === 'zone') result.value = { name: body.result.name, status: body.result.status }
     if (result.success && name === 'organization') result.value = { name: body.result.name, authDomain: body.result.auth_domain }
     if (result.success && Array.isArray(body.result)) result.count = body.result.length
@@ -41,6 +44,6 @@ const checks = await Promise.all(Object.entries(endpoints).map(async ([name, end
   } catch { return { name, status: 'network_error', success: false } }
 }))
 writeFileSync(join(dirname(filename), 'preflight.local.json'), JSON.stringify({ checkedAt: new Date().toISOString(), checks }, null, 2) + '\n')
-for (const check of checks) console.log(`${check.name}: ${check.success ? 'PASS' : 'BLOCKED'} (${check.status})`)
+for (const check of checks) console.log(`${check.name}: ${check.success ? 'PASS' : 'BLOCKED'} (${check.status})${check.reason ? ' ' + check.reason : ''}`)
 console.log('Read-only check. No cloud resources were created or changed.')
 if (checks.some(check => !check.success)) process.exitCode = 2

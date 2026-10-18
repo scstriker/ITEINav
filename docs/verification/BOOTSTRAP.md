@@ -23,9 +23,15 @@ Node.js `22.23.2`，npm `10.9.8`，Python `3.13.3`；使用上游锁文件安装
 
 ## 真实环境前置条件
 
-首次 `wrangler whoami` 返回登录令牌过期且不能刷新。用户已在本机完成重新登录。2026-10-19 后续检查确认账号有效、目标区域 active、Tunnel 列表可读且为空；Access 组织、身份提供方、应用三个读取接口均返回 403。Wrangler 可申请的 OAuth scope 不包含这几项 Access 管理授权。只读预检可用 `integration/scripts/preflight.mjs` 复现，私有目标及结果放在该目录的忽略文件。
+首次 `wrangler whoami` 返回登录令牌过期且不能刷新。用户已在本机完成重新登录。Wrangler 可申请的 OAuth scope 不包含 Access 组织和应用管理授权，因此另行创建专用 Token。后续会话到期时，`wrangler whoami` 已成功刷新，无需重新登录。
 
-尚未创建或修改远端资源。用户已授权创建两个测试应用，并请求代为配置 Access。用户已完成内置浏览器登录；专用 Token 已填至创建摘要，仅含目标账号的 Access 组织/身份源/组 Edit 和 Apps/Policies Edit，有效期至 2026-10-26。浏览器工具要求在最终创建凭据前确认，该确认仍待回复，未点击创建。摘要截图仅保存在忽略目录 `docs/local/`。样例不替代未来真实应用、Tunnel 和运营商网络验收。
+2026-10-19，用户确认后已创建 `ITEINav Access integration` Token，保存到忽略的本地配置。权限仅限目标账号的 Access 组织/身份源/组 Edit 和 Apps/Policies Edit。Token 验证接口返回 200、`active`，有效期至 2026-10-26 23:59:59（Asia/Shanghai）。密钥未输出、未提交。
+
+新增 Token 后，Access 三个读取接口仍返回 403，错误为 `access.api.error.not_enabled`。控制台确认账号尚未启用 Access。预检现将此情况标为 `access_not_enabled`，避免误报为缺少权限；目标区域及 Tunnel 读取返回 200，Tunnel 与 D1 列表为空。
+
+控制台已到 Zero Trust Free 激活页，标价每月 $0。页面同时要求接受服务条款、隐私政策，并授权按月对超出免费额度的用量扣费。用户明确选择“先不激活，保留当前进度”。两个复选框未勾选，未点击 Activate；未创建本项目的组织、身份源、Access 应用、Worker、D1 或 Tunnel。
+
+只读预检由 `integration/scripts/preflight.mjs` 复现；私有目标、结果和截图保存在忽略文件中。恢复时从套餐激活决定继续，再检查 Token 是否到期。样例不替代未来真实应用、Tunnel 和运营商网络验收。
 
 ## 身份和样例的本地证据（2026-10-19）
 

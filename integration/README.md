@@ -24,9 +24,9 @@ smoke 启动身份、Web、Agent 三个真实 Worker 和临时 D1，使用 servi
 npm run preflight -- cloudflare.local.json
 ```
 
-脚本只读取区域、Zero Trust 组织、身份提供方、Access 应用和 Tunnel 列表。一般请求使用环境变量 `CLOUDFLARE_API_TOKEN` 或当前 Wrangler OAuth；Access 请求可单独使用本地文件的 `apiToken`，从而只补充 Access 权限。只输出检查名称和状态码，详情写到忽略文件 `preflight.local.json`，不输出凭据。退出码 2 表示有前置条件未满足。
+脚本只读取区域、Zero Trust 组织、身份提供方、Access 应用和 Tunnel 列表。一般请求使用环境变量 `CLOUDFLARE_API_TOKEN` 或当前 Wrangler OAuth；Access 请求可单独使用本地文件的 `apiToken`，从而只补充 Access 权限。输出检查名称、状态码及已识别的阻塞原因，详情写到忽略文件 `preflight.local.json`，不输出凭据。退出码 2 表示有前置条件未满足。
 
-若 Wrangler OAuth 已到期，先运行 `npx wrangler whoami` 让 Wrangler 刷新会话，再重跑预检。401 表示凭据无效，403 表示当前凭据没有相应权限，不混为同一种错误。
+若 Wrangler OAuth 已到期，先运行 `npx wrangler whoami` 让 Wrangler 刷新会话，再重跑预检。401 通常表示凭据无效。403 需要看具体原因：`access_not_enabled` 表示账号尚未启用 Access，不能仅凭 403 判定 Token 缺少权限。此时应先在控制台查看开通条件；套餐激活若包含服务条款或超额收费授权，需要用户决定。
 
 Wrangler 登录不包含 Access 管理权限时，额外的 API token 需要限定到目标账号的 `Access: Organizations, Identity Providers, and Groups Edit`、`Access: Apps and Policies Edit`。创建正式 Tunnel 还需要 `Cloudflare Tunnel Edit`，创建对应 DNS 记录需要目标区域的 `DNS Edit`。界面中的 Edit 在 API 文档中也可能写作 Write；按实际操作选择权限。账号部署继续使用已有 Wrangler 授权。凭据放环境或忽略的本地配置，不发到聊天里。
 
