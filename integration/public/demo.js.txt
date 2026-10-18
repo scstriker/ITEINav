@@ -1,0 +1,37 @@
+const status = document.querySelector('#identity')
+const output = document.querySelector('#output')
+let socket
+let stream
+const log = (text) => { output.textContent = (output.textContent + text + '\n').slice(-20000) }
+async function refresh() {
+  try {
+    const response = await fetch('/api/me', { cache: 'no-store' })
+    if (!response.ok) throw new Error('登录已失效或账号不可用，请重新登录。')
+    const user = await response.json()
+    document.querySelector('#title').textContent = user.app === 'agent' ? 'Agent WebUI' : '普通 Web 应用'
+    status.textContent = `当前账号：${user.username} · ${user.role === 'admin' ? '管理员' : '成员'}`
+    document.querySelector('#agent').hidden = user.app !== 'agent'
+  } catch (error) { status.textContent = error.message; document.querySelector('#agent').hidden = true; socket?.close(); stream?.close() }
+}
+document.querySelector('#refresh').addEventListener('click', refresh)
+document.querySelector('#stream').addEventListener('click', () => {
+  stream?.close()
+  stream = new EventSource('/events')
+  stream.onmessage = (event) => log(JSON.parse(event.data).text)
+  stream.addEventListener('revoked', () => { log('账号已停用或会话已失效'); stream.close() })
+  stream.onerror = () => { log('流连接已结束，可重新开始。'); stream.close() }
+})
+document.querySelector('#chat').addEventListener('submit', (event) => {
+  event.preventDefault()
+  const message = document.querySelector('#message').value
+  if (socket?.readyState === WebSocket.OPEN) socket.send(message)
+  else {
+    socket = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/socket`)
+    socket.onopen = () => socket.send(message)
+    socket.onmessage = (event) => log(JSON.parse(event.data).text)
+    socket.onclose = () => log('消息连接已关闭')
+    socket.onerror = () => log('消息连接失败，请重新检查账号。')
+  }
+})
+window.addEventListener('pagehide', () => { stream?.close(); socket?.close() })
+void refresh()

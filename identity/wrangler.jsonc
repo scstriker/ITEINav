@@ -1,0 +1,16 @@
+{
+  "name": "iteinav-identity",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-09-11",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": true },
+  "rules": [{ "type": "Text", "globs": ["**/*.css"], "fallthrough": true }],
+  "vars": { "AUTH_URL": "http://localhost:8789" },
+  "d1_databases": [{
+    "binding": "AUTH_DB", "database_name": "iteinav-identity-local",
+    "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations"
+  }],
+  "dev": { "ip": "127.0.0.1", "port": 8789 }
+}

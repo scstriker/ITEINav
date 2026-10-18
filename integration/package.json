@@ -1,0 +1,16 @@
+{
+  "name": "iteinav-integration-apps",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node ../node_modules/vitest/vitest.mjs run --config vitest.config.ts",
+    "type-check": "tsc --noEmit -p tsconfig.json",
+    "build": "wrangler deploy --dry-run --config wrangler.jsonc --env web --outdir dist",
+    "smoke": "npm --prefix ../identity run build && npm run build && node --experimental-strip-types scripts/smoke.mjs",
+    "preflight": "node scripts/preflight.mjs"
+  },
+  "dependencies": {
+    "jose": "6.1.3"
+  }
+}

@@ -2,7 +2,7 @@
 
 ## 1. 范围与状态
 
-上游接口仍按 `reference/API_CONTRACT.md` 运行。下列业务接口是目标契约，尚未接入导航；身份验证模块的已实现端点和运行方法见 `identity/README.md`。
+上游接口仍按 `reference/API_CONTRACT.md` 运行。下列业务接口是目标契约，尚未接入导航；身份验证模块的已实现端点和运行方法见 [身份服务](../identity/README.md)。联调样例的简化响应见 [样例说明](../integration/README.md)，不替代本文件的业务契约。
 
 ## 2. 认证和响应
 

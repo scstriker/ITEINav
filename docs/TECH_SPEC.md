@@ -47,9 +47,13 @@
 
 身份插件使用 ES256。当前官方实现由 `@better-auth/oauth-provider` 提供 OIDC；此包仍属于方案指定的 Better Auth，不另选身份框架。
 
+已实现用户名密码、管理员创建/重置/停用、公开注册拒绝、数据库限流、OIDC 授权码与单次兑换、初始管理员和客户端的离线 SQL 准备。身份数据由独立 D1 持有；`IdentityDirectory` 命名 RPC 入口供其他 Worker 查询当前账号，不暴露公开查询 HTTP 接口。操作入口见 [identity/README.md](../identity/README.md)。
+
+`integration/` 包含普通 Web 和 Agent 两个 Worker 样例。两者校验 RS256 Access JWT，再通过 RPC 查询账号；角色以数据库为准。Agent 提供有限 SSE 和 WebSocket 回显，连接期间每秒复核账号与凭据到期状态。样例页面随 Worker 打包并先鉴权，未接入导航业务。真实资源、接入步骤及样例限制见 [integration/README.md](../integration/README.md)。
+
 ## 8. 部署和技术限制
 
-目前只建立本地二开基线。导航 Worker 仍执行上游单管理员行为，不能据此宣称团队私有版可上线。真实域名、Access、Tunnel 和身份数据库尚未配置；进入下一阶段前必须完成 AC-003、AC-009 的真实验证。
+当前完成本地二开基线、独立身份实现与联调样例。导航 Worker 仍执行上游单管理员行为，不能据此宣称团队私有版可上线。真实域名绑定、Access、Tunnel 和身份数据库尚未配置；进入下一阶段前必须完成 AC-003、AC-009 的真实验证。
 
 前端视觉沿用原代码，待身份阶段通过后再按 ITEI 改造。当前没有引入 React 或第二套 UI 框架。
 

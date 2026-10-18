@@ -1,0 +1,7 @@
+{
+  "accountId": "replace-with-account-id",
+  "zoneId": "replace-with-zone-id",
+  "authHost": "auth.example.com",
+  "webHost": "web.example.com",
+  "agentHost": "agent.example.com"
+}

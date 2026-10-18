@@ -1,0 +1,61 @@
+# 独立身份服务
+
+本模块是 ITEINav 身份阶段的可运行实现。它不修改上游导航的登录入口。实际验收状态见 [待办](../docs/BACKLOG.md)，证据见 [启动记录](../docs/verification/BOOTSTRAP.md)。
+
+## 安装和验证
+
+先在仓库根目录执行 `npm ci`，再进入本目录执行 `npm ci`。Node.js 要求沿用根项目。开发工具由根目录提供，身份依赖单独锁定到 Better Auth / OAuth Provider `1.7.10`、jose `6.1.3`。
+
+```powershell
+npm test
+npm run type-check
+npm run smoke
+```
+
+`smoke` 在隔离的 Workers 运行时中创建临时 D1、应用迁移，验证登录页面、用户名密码、OIDC ES256、机密客户端和登录续接，然后释放资源。它不访问真实 Access，也不创建云端资源。`npm run build` 仅执行打包预演。
+
+## 首次初始化
+
+复制 `bootstrap-input.example.json` 为 `bootstrap-input.local.json`，填写身份 HTTPS 地址、Access team domain、管理员用户名和邮箱。在本目录执行：
+
+```powershell
+npm run bootstrap -- bootstrap-input.local.json
+```
+
+脚本仅生成本地 `bootstrap.local.sql` 和 `bootstrap.local.json`，不会上传。前者含首次管理员密码哈希和机密客户端记录；后者含随机初始密码、`BETTER_AUTH_SECRET` 和 OIDC 客户端凭据。输出已存在时拒绝覆盖；SQL 只供空身份库首次安装，不用于升级。文件受 Git 忽略，不能提交或公开分享。
+
+本地启动前，先设置 `.dev.vars` 中的 `BETTER_AUTH_SECRET`，并保持与生成的凭据一致；应用迁移和初始化 SQL：
+
+```powershell
+npx wrangler d1 migrations apply AUTH_DB --local --config wrangler.jsonc
+npx wrangler d1 execute AUTH_DB --local --config wrangler.jsonc --file bootstrap.local.sql
+npm run dev
+```
+
+本地 HTTP 登录地址由 `wrangler.jsonc` 的 `AUTH_URL` 决定，默认 `http://localhost:8789/sign-in`。HTTPS bootstrap 中的客户端回调用于云端 Access，完整本地 OIDC 流程请用自动 smoke。首次真实部署顺序见 [云端联调](../integration/README.md)。不提供匿名管理员初始化 HTTP 接口。
+
+## 已实现的端点
+
+| 端点 | 用途与权限 |
+|---|---|
+| `GET /sign-in` | 用户名密码登录页面；不开放注册 |
+| `POST /api/auth/sign-in/username` | 登录；每 IP 每 60 秒最多 5 次 |
+| `GET /api/auth/get-session` | 当前身份会话 |
+| `POST /api/auth/sign-out` | 退出身份会话 |
+| `POST /api/auth/admin/create-user` | 管理员创建成员；在 `data.username` 填写用户名 |
+| `POST /api/auth/admin/set-user-password` | 管理员重置密码；`userId`、`newPassword` |
+| `POST /api/auth/admin/revoke-user-sessions` | 管理员撤销指定用户全部身份会话 |
+| `POST /api/auth/admin/ban-user`、`unban-user` | 管理员停用或恢复用户 |
+| `GET /api/auth/.well-known/openid-configuration` | OIDC 元数据；真实端点以返回值为准 |
+| `GET /api/auth/jwks` | ES256 公钥 |
+| `GET /api/auth/oauth2/authorize`、`POST /api/auth/oauth2/token` | 授权码流程与客户端认证 |
+
+JSON 管理接口要求管理员 Cookie 和同源请求，响应遵循 Better Auth；没有套用导航的业务包装。密码重置不会自动清除旧会话，需紧接调用 `revoke-user-sessions`；Access 会话撤销仍要另行验证。生产登录和必要 OIDC 端点不能放在依赖自身的 Access 策略后面。
+
+`IdentityDirectory.getAccountByEmail(email)` 是仅供 Worker service binding 使用的命名 RPC 入口，返回稳定 ID、用户名、邮箱、角色和启用状态。没有同名公开 HTTP 接口。账号查询直接读身份 D1，不缓存停用状态。
+
+## 约束
+
+公开注册、邮箱登录、动态客户端注册和通用 JWT `/token` 端点均关闭。OAuth 默认要求 PKCE；bootstrap 仅对 Cloudflare 的机密客户端关闭 PKCE，仍要求客户端密钥、精确回调和单次授权码。Cookie 缓存关闭，身份会话最长 8 小时。应用不能只看邮箱头，也不能只看旧 JWT 中的角色。
+
+`migrations/0001_identity.sql` 是初始迁移。`npm run schema` 仅用于尚未应用的初始模式生成；上线后必须新增迁移，不能覆盖已应用的文件。签名私钥在身份 D1 中加密保存，备份恢复同时需要相应的 `BETTER_AUTH_SECRET`。

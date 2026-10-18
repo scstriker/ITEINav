@@ -1,0 +1,18 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-size: 15px; line-height: 1.6; }
+header { min-height: var(--header-height); padding: 14px var(--space-6); background: linear-gradient(90deg,var(--gradient-start),var(--gradient-end)); color: var(--on-gradient); font-weight: 700; }
+header span { margin-left: var(--space-4); font-weight: 400; }
+main { max-width: 440px; margin: 72px auto; padding: var(--space-6); border: 1px solid var(--border); background: var(--surface-raised); }
+h1 { font-size: 32px; line-height: 40px; margin: 0 0 16px; }
+.eyebrow { color: var(--brand-navy); font-weight: 700; margin: 0 0 8px; }
+label { display: block; margin: 20px 0 8px; }
+input, button { width: 100%; min-height: 44px; padding: 10px 12px; font: inherit; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
+input { background: var(--surface); color: var(--ink); }
+button { margin-top: 24px; background: var(--brand-navy); color: var(--on-brand); border-color: var(--brand-navy); cursor: pointer; }
+button:hover { background: var(--brand-navy-deep); }
+button:disabled { background: var(--surface-sunken); color: var(--ink-disabled); cursor: wait; }
+.note, footer { color: var(--ink-muted); font-size: 13px; }
+footer { padding: 24px; text-align: center; }
+#status { min-height: 24px; }
+#status.error { color: var(--danger); }
+@media (max-width: 520px) { main { margin: 32px 16px; padding: 24px; } header { padding-inline: 16px; } }

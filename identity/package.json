@@ -1,0 +1,20 @@
+{
+  "name": "iteinav-identity",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-sqlite ../node_modules/vitest/vitest.mjs run --config vitest.config.ts",
+    "type-check": "tsc --noEmit -p tsconfig.json",
+    "schema": "node --experimental-strip-types scripts/generate-schema.mjs",
+    "bootstrap": "node --experimental-strip-types scripts/bootstrap.mjs",
+    "smoke": "npm run build && node --experimental-strip-types scripts/smoke.mjs",
+    "dev": "wrangler dev --config wrangler.jsonc",
+    "build": "wrangler deploy --dry-run --config wrangler.jsonc --outdir dist"
+  },
+  "dependencies": {
+    "@better-auth/oauth-provider": "1.7.10",
+    "better-auth": "1.7.10",
+    "jose": "6.1.3"
+  }
+}

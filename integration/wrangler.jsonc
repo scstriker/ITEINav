@@ -1,0 +1,24 @@
+{
+  "name": "iteinav-sample",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-09-11",
+  "workers_dev": false,
+  "preview_urls": false,
+  "rules": [{ "type": "Text", "globs": ["**/*.css", "**/*.html", "**/*.txt"], "fallthrough": true }],
+  "env": {
+    "web": {
+      "name": "iteinav-sample-web",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": { "APP_KIND": "web", "PUBLIC_ORIGIN": "https://web.example.com", "ACCESS_TEAM_DOMAIN": "unconfigured.invalid", "ACCESS_AUD": "" },
+      "services": [{ "binding": "IDENTITY", "service": "iteinav-identity", "entrypoint": "IdentityDirectory" }]
+    },
+    "agent": {
+      "name": "iteinav-sample-agent",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": { "APP_KIND": "agent", "PUBLIC_ORIGIN": "https://agent.example.com", "ACCESS_TEAM_DOMAIN": "unconfigured.invalid", "ACCESS_AUD": "" },
+      "services": [{ "binding": "IDENTITY", "service": "iteinav-identity", "entrypoint": "IdentityDirectory" }]
+    }
+  }
+}

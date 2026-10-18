@@ -4,6 +4,7 @@
 .env.*
 !.env.example
 *.local.json
+*.local.sql
 identity/.dev.vars
 integration/.dev.vars
 identity/wrangler.local.jsonc

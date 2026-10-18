@@ -1,0 +1,6 @@
+{
+  "authURL": "https://auth.example.com",
+  "teamDomain": "your-team.cloudflareaccess.com",
+  "username": "administrator",
+  "email": "admin@example.com"
+}
