@@ -1,4 +1,13 @@
 # Dependencies and build output
+# ITEINav modification: isolate local identity and integration secrets.
+.env
+.env.*
+!.env.example
+*.local.json
+identity/.dev.vars
+integration/.dev.vars
+identity/wrangler.local.jsonc
+integration/wrangler.local.jsonc
 node_modules/
 dist/
 .wrangler/

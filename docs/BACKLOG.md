@@ -1,5 +1,21 @@
 # 本地待办清单
 
+<!-- ITEINav modification: independent project state; upstream entries retained below. -->
+## ITEINav 当前工作
+
+| ID | 状态 | 范围与完成条件 | 前置 |
+|---|---|---|---|
+| ITEI-002 | 执行中 | 独立身份 Worker；AC-001/002/003 本地及真实 Access 验证；两个联调样例 | 用户已完成登录，Cloudflare API 超时待重试；域名需检查 |
+| ITEI-003 | 等待前置 | 数据迁移、权限、并发和导入；AC-004/007/008 | ITEI-002 真实身份与网络验证 |
+| ITEI-004 | 等待前置 | 导航、后台和 ITEI 视觉；AC-005/006/010/011/014 | ITEI-003 |
+| ITEI-005 | 等待前置 | 正式部署、真实应用、运营商网络和恢复；AC-009/013/015/016/017 | ITEI-004、真实部署环境 |
+
+测试样例已由用户授权：普通 Web 页面与支持 SSE/WebSocket 的简易 Agent WebUI。样例验收不能替代未来真实应用验收。Cloudflare 账号信息仅用于本地联调，不提交进仓库。
+
+## 上游待办快照
+
+以下为 CF-Navs 基线的历史工作状态，保留用于来源追溯，不视为 ITEINav 待办。
+
 > **这是内部工作项的唯一状态源。** 云端已有编号的缺陷与功能需求以 GitHub Issue 的开闭状态为准；本地发起的问题与需求不新开 Issue，状态就在本表。安全问题按 [SECURITY.md](../SECURITY.md) 处理，不开公开 Issue。规则见 [CONTRIBUTING.md](../CONTRIBUTING.md)。
 >
 > - 更新日期：2026-10-10；基线：`develop`。

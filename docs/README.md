@@ -1,4 +1,9 @@
-# CF-Navs 文档
+<!-- ITEINav modification: project documentation takes precedence over upstream history. -->
+# ITEINav 文档
+
+ITEINav 当前入口：[PRD](PRD.md) → [TECH_SPEC](TECH_SPEC.md) → [ACCEPTANCE](ACCEPTANCE.md)。接口、数据与身份边界见 [API](API.md)、[DATA_MODEL](DATA_MODEL.md)、[SECURITY](SECURITY.md)。决策记录在 `decisions/`，来源见 [UPSTREAM](UPSTREAM.md)，验证证据见 [启动记录](verification/BOOTSTRAP.md)。
+
+下文为保留的 CF-Navs 文档索引。上游待办和历史方案不自动成为 ITEINav 的开发范围。
 
 项目文档按用途分为以下几类，避免用户指南、技术契约和开发过程记录混在同一目录。
 

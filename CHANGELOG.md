@@ -7,6 +7,9 @@
 
 ## [Unreleased]
 
+<!-- ITEINav modification: bootstrap delivery, upstream releases retained below. -->
+- ITEI-001：建立固定上游二开基线、项目规范、需求/技术/验收文档和三项 ADR。基线测试 2,133 项与 API 冒烟 109 项通过。Windows smoke 清理加入文件锁重试；验证记录见 `docs/verification/BOOTSTRAP.md`。身份和团队版业务仍在后续阶段。
+
 - **首页书签删除确认弹窗**：确认层级提高到编辑窗口之上，避免右键编辑书签后点击删除时，二次确认被编辑窗口遮挡。
 
 ## v0.8.3 — 2026-10-12

@@ -1,3 +1,12 @@
+<!-- ITEINav modification: add project entry; upstream README retained below. -->
+# ITEINav
+
+基于 CF-Navs `5f1b50a` 二次开发。当前处于基线与身份验证阶段，团队权限及 ITEI 界面尚未上线。
+
+入口：[实施方案](docs/IMPLEMENTATION_PLAN.md)、[需求](docs/PRD.md)、[技术设计](docs/TECH_SPEC.md)、[验收](docs/ACCEPTANCE.md)、[当前待办](docs/BACKLOG.md)、[验证记录](docs/verification/BOOTSTRAP.md)。
+
+以下保留上游 README，描述的是 CF-Navs 基线能力。生产部署请以 ITEINav 技术设计和实际配置为准。
+
 <div align="center">
   <img src="public/icon.png" alt="CF-Navs 项目图标" width="112" height="112">
   <h1>CF-Navs</h1>

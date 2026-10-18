@@ -1,3 +1,4 @@
+// ITEINav modification: retry Windows file-lock release during owned-state cleanup.
 // L1 一键闸门：起一个隔离的本地 Worker 实例，跑完 scripts/smoke-test.mjs 再拆掉。
 //
 // 用法：npm run smoke
@@ -154,7 +155,7 @@ async function main() {
   } finally {
     killTree(child)
     verifyOwnedPersistPath()
-    rmSync(persistTo, { recursive: true, force: true })
+    rmSync(persistTo, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   }
 
   process.exit(exitCode)
