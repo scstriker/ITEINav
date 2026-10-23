@@ -1,0 +1,11 @@
+{
+  "name": "iteinav-navigation",
+  "main": "worker/team/index.ts",
+  "compatibility_date": "2026-09-11",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": { "PUBLIC_ORIGIN": "https://nav.example.com", "ACCESS_TEAM_DOMAIN": "unconfigured.invalid", "ACCESS_AUD": "" },
+  "d1_databases": [{ "binding": "DB", "database_name": "iteinav-navigation-local", "database_id": "00000000-0000-0000-0000-000000000001", "migrations_dir": "migrations" }],
+  "services": [{ "binding": "IDENTITY", "service": "iteinav-identity", "entrypoint": "IdentityDirectory" }]
+}

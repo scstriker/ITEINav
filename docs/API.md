@@ -2,7 +2,7 @@
 
 ## 1. 范围与状态
 
-上游接口仍按 `reference/API_CONTRACT.md` 运行。下列业务接口是目标契约，尚未接入导航；身份验证模块的已实现端点和运行方法见 [身份服务](../identity/README.md)。联调样例的简化响应见 [样例说明](../integration/README.md)，不替代本文件的业务契约。
+团队 API 由 `worker/team/index.ts` 装配，使用 `wrangler.team.jsonc`。上游入口暂留作基线回归，未接入团队路由。身份端点见 [身份服务](../identity/README.md)，联调样例的简化响应见 [样例说明](../integration/README.md)。团队前端尚待接入，生产环境尚未部署。
 
 ## 2. 认证和响应
 
@@ -10,25 +10,36 @@
 
 成功响应沿用 `{ code: 0, msg: '', data }`；错误同时使用正确 HTTP 状态和稳定错误码。身份模块遵循 Better Auth 的协议响应，不强行包装 OIDC 响应。私有响应均为 `no-store`。
 
-## 3. 目标业务接口
+## 3. 团队业务接口
 
 | 方法与路径 | 输入/输出 | 权限与副作用 |
 |---|---|---|
 | `GET /api/me` | 稳定用户 ID、用户名、角色 | 有效用户，只读 |
 | `GET /api/apps` | 分类、可见应用、数据版本；不含源站 | 有效用户，只读 |
+| `GET /api/admin/catalog` | 分类、全部应用及管理字段、全局版本 | 管理员，只读 |
 | `POST /api/admin/apps` | 应用字段、分类和范围；返回新版本 | 管理员，新增 |
 | `PUT /api/admin/apps/:id` | 内容及预期版本 | 管理员，过期版本返回 409 |
+| `DELETE /api/admin/apps/:id` | 预期版本 | 管理员，删除 |
+| `POST /api/admin/categories` | 分类字段及预期版本 | 管理员，新增 |
+| `PUT /api/admin/categories/:id` | 分类字段及预期版本 | 管理员，编辑 |
+| `DELETE /api/admin/categories/:id` | 预期版本 | 管理员，仅能删除空分类 |
 | `POST /api/admin/reorder` | 完整排序集合、分类归属、预期版本 | 管理员，原子更新 |
 | `POST /api/admin/import/preview` | JSON、格式标识 | 管理员，校验和预览，无写入 |
 | `POST /api/admin/import` | 已校验数据和预期版本 | 管理员，事务写入；无效数据 422 |
 | `GET /api/admin/export` | 可恢复的版本化 JSON | 管理员，只读 |
 
-分类 CRUD 沿用上游模型增量调整。账号管理由身份 Worker 提供，导航只提供管理员界面，不复制身份表。
+写操作请求的版本字段为 `expected_version`。应用内容放入 `app`，分类内容放入 `category`；PUT 为完整替换该记录的可编辑字段。新增响应为 `{ version, id }`，其他修改返回 `{ version }`。重排提交完整 `apps: [{id, category_id}]`、`categories: [{id, parent_id}]`，数组顺序即新顺序；缺失、重复或未知 ID 拒绝。
+
+导入预览提交 `{ document }`，返回标准化的 `document` 和 `warnings`；导入提交 `{ expected_version, document }`，服务端重新校验。ITEINav 文档是 `{format: 'iteinav', schema_version: 1, categories, apps, version}`。NavSphere 文档用 `{format: 'navsphere', schema_version: 1, data: 原始导航JSON}` 包装。预览不改变数据版本。
+
+账号管理由身份 Worker 提供，导航不复制身份表。`GET /api/apps?q=` 只在用户可见应用中匹配名称、描述和标签。
 
 ## 4. 协议限制
 
-导入格式必须带版本，遇到未知版本拒绝。业务 body 大小、排序条数和图标上限在实现对应接口时固定到契约与测试；不得沿用无限制读取。写接口不能依赖客户端隐藏按钮授权。
+导入格式必须带版本，未知版本拒绝。JSON 请求上限 2 MiB；最多 200 个分类、1000 个应用，分类最多两层。名称上限为分类 80 字符、应用 120 字符；描述 2000 字符；每应用最多 20 个标签，每标签 40 字符；指定成员最多 100 人。
+
+写请求必须为同源 JSON，每管理员每分钟最多 30 次（包含预览和失败请求）。超限返回 429 和 `Retry-After: 60`。错误码包括 `unauthorized`、`forbidden`、`version_conflict`、`invalid_input`、`rate_limited`、`identity_unavailable`。不能以客户端隐藏按钮代替授权。
 
 ## 5. 兼容性
 
-旧单管理员登录、安装器、恢复入口和公开读取在新业务入口上线前统一撤出。不能同时保留一条可绕过 Access 的旧写入路径。实际切换需覆盖旧路径拒绝测试。
+团队入口不挂载旧单管理员登录、安装器、恢复入口和公开读取。已覆盖这些旧路径在有效身份下返回 404，匿名请求返回 401。原上游入口和对应测试仅供基线追溯，不能用于团队部署。
