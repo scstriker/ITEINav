@@ -46,7 +46,7 @@
 
 ## 6. 约束与边界情况
 
-采用 Workers Static Assets、Workers、D1、R2 和独立身份 Worker。Svelte 例外已接受，详见 ADR-001。身份与真实网络验证先于业务和 UI 开发。
+采用 Workers Static Assets、Workers、D1、R2 和独立身份 Worker。Svelte 例外已接受，详见 ADR-001。2026-10-23，用户允许暂缓真实 Cloudflare 联调，继续业务和 UI 开发；真实身份与网络验收仍是上线条件，见 ADR-004。
 
 停用账号时需要同时处理身份会话、应用会话与 Access 状态；只撤销其中一个不能通过验收。并发写入、导入失败、图标超时和不支持统一登录的应用，分别按验收文件处理。
 
