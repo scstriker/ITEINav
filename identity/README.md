@@ -39,12 +39,16 @@ npm run dev
 | 端点 | 用途与权限 |
 |---|---|
 | `GET /sign-in` | 用户名密码登录页面；不开放注册 |
+| `GET /admin` | 成员管理页面；数据与操作均需管理员身份会话 |
+| `GET /logout` | 撤销身份会话，随后进入配置的导航 Access 退出地址 |
 | `POST /api/auth/sign-in/username` | 登录；每 IP 每 60 秒最多 5 次 |
 | `GET /api/auth/get-session` | 当前身份会话 |
 | `POST /api/auth/sign-out` | 退出身份会话 |
 | `POST /api/auth/admin/create-user` | 管理员创建成员；在 `data.username` 填写用户名 |
 | `POST /api/auth/admin/set-user-password` | 管理员重置密码；`userId`、`newPassword` |
 | `POST /api/auth/admin/revoke-user-sessions` | 管理员撤销指定用户全部身份会话 |
+| `GET /api/auth/admin/list-users` | 管理员分页读取成员 |
+| `POST /api/auth/admin/set-role` | 管理员分配角色 |
 | `POST /api/auth/admin/ban-user`、`unban-user` | 管理员停用或恢复用户 |
 | `GET /api/auth/.well-known/openid-configuration` | OIDC 元数据；真实端点以返回值为准 |
 | `GET /api/auth/jwks` | ES256 公钥 |
@@ -53,6 +57,10 @@ npm run dev
 JSON 管理接口要求管理员 Cookie 和同源请求，响应遵循 Better Auth；没有套用导航的业务包装。密码重置不会自动清除旧会话，需紧接调用 `revoke-user-sessions`；Access 会话撤销仍要另行验证。生产登录和必要 OIDC 端点不能放在依赖自身的 Access 策略后面。
 
 `IdentityDirectory.getAccountByEmail(email)` 是仅供 Worker service binding 使用的命名 RPC 入口，返回稳定 ID、用户名、邮箱、角色和启用状态。没有同名公开 HTTP 接口。账号查询直接读身份 D1，不缓存停用状态。
+
+`IdentityDirectory.listAccounts(actorId)` 供导航的指定成员表单使用，再次从身份库核验调用者为启用的管理员，只返回 ID、用户名和启用状态，最多 1000 人。成员管理页按 50 人分页，可创建、调整角色、停用、重置密码及撤销会话。重置密码后自动调用会话撤销，若撤销失败则明确显示部分完成，避免误报成功。
+
+生产配置的 `NAV_URL` 应为导航正式 origin，用于退出后清除导航的 Access 会话。导航 Worker 的 `AUTH_URL` 应与本服务一致。此流程不等于撤销所有第三方应用会话，仍需真实联调。
 
 ## 约束
 

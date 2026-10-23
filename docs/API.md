@@ -2,7 +2,7 @@
 
 ## 1. 范围与状态
 
-团队 API 由 `worker/team/index.ts` 装配，使用 `wrangler.team.jsonc`。上游入口暂留作基线回归，未接入团队路由。身份端点见 [身份服务](../identity/README.md)，联调样例的简化响应见 [样例说明](../integration/README.md)。团队前端尚待接入，生产环境尚未部署。
+团队 API 由 `worker/team/index.ts` 装配，使用 `wrangler.team.jsonc`，前端位于 `src/team/`。上游入口暂留作基线回归，未接入团队路由。身份端点见 [身份服务](../identity/README.md)，联调样例的简化响应见 [样例说明](../integration/README.md)。生产环境尚未部署。
 
 ## 2. 认证和响应
 
@@ -14,7 +14,7 @@
 
 | 方法与路径 | 输入/输出 | 权限与副作用 |
 |---|---|---|
-| `GET /api/me` | 稳定用户 ID、用户名、角色 | 有效用户，只读 |
+| `GET /api/me` | 稳定用户 ID、用户名、角色、`identity_url` | 有效用户，只读 |
 | `GET /api/apps` | 分类、可见应用、数据版本；不含源站 | 有效用户，只读 |
 | `GET /api/admin/catalog` | 分类、全部应用及管理字段、全局版本 | 管理员，只读 |
 | `POST /api/admin/apps` | 应用字段、分类和范围；返回新版本 | 管理员，新增 |
@@ -27,6 +27,10 @@
 | `POST /api/admin/import/preview` | JSON、格式标识 | 管理员，校验和预览，无写入 |
 | `POST /api/admin/import` | 已校验数据和预期版本 | 管理员，事务写入；无效数据 422 |
 | `GET /api/admin/export` | 可恢复的版本化 JSON | 管理员，只读 |
+| `GET /api/admin/members` | ID、用户名和启用状态；最多 1000 人 | 管理员；身份 RPC 再核验当前管理员 |
+| `POST /api/admin/icons` | 原始图片正文，返回 `{url}` | 管理员；存入 R2，不修改目录版本 |
+| `POST /api/admin/icons/fetch` | `{url}`，返回受控图标地址 | 管理员；仅抓取配置允许的可信域名 |
+| `GET /api/icons/:uuid` | 图片正文 | 管理员或可见应用引用该图标的成员；`no-store` |
 
 写操作请求的版本字段为 `expected_version`。应用内容放入 `app`，分类内容放入 `category`；PUT 为完整替换该记录的可编辑字段。新增响应为 `{ version, id }`，其他修改返回 `{ version }`。重排提交完整 `apps: [{id, category_id}]`、`categories: [{id, parent_id}]`，数组顺序即新顺序；缺失、重复或未知 ID 拒绝。
 
@@ -38,8 +42,12 @@
 
 导入格式必须带版本，未知版本拒绝。JSON 请求上限 2 MiB；最多 200 个分类、1000 个应用，分类最多两层。名称上限为分类 80 字符、应用 120 字符；描述 2000 字符；每应用最多 20 个标签，每标签 40 字符；指定成员最多 100 人。
 
-写请求必须为同源 JSON，每管理员每分钟最多 30 次（包含预览和失败请求）。超限返回 429 和 `Retry-After: 60`。错误码包括 `unauthorized`、`forbidden`、`version_conflict`、`invalid_input`、`rate_limited`、`identity_unavailable`。不能以客户端隐藏按钮代替授权。
+业务写请求必须为同源 JSON，每管理员每分钟最多 30 次（包含预览和失败请求）。超限返回 429 和 `Retry-After: 60`。错误码包括 `unauthorized`、`forbidden`、`version_conflict`、`invalid_input`、`rate_limited`、`identity_unavailable`。不能以客户端隐藏按钮代替授权。
+
+图标上传使用图片 MIME 和原始二进制正文，上限 256 KiB。只接受签名与 MIME 一致的 PNG、JPEG、WebP、ICO；拒绝 SVG。上传与抓取共用独立的每管理员每分钟 10 次限额。抓取还计入业务写入限额，完整操作最多 5 秒，禁止任何重定向、明文 HTTP、端口及 URL 凭据。`ICON_FETCH_HOSTS` 是维护者设置的精确域名列表，默认空；只应添加 DNS 由可信方控制的公网图标域名，不支持任意地址代理。
 
 ## 5. 兼容性
 
 团队入口不挂载旧单管理员登录、安装器、恢复入口和公开读取。已覆盖这些旧路径在有效身份下返回 404，匿名请求返回 401。原上游入口和对应测试仅供基线追溯，不能用于团队部署。
+
+`/` 与 `/assets/` 也先验签、检查当前账号，再读取静态资源。`GET /logout` 跳转身份服务的退出页面；页面撤销身份会话后，前往 `NAV_URL` 的 Access 退出地址。其他应用会话的撤销仍需真实验证。

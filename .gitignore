@@ -11,6 +11,8 @@ identity/wrangler.local.jsonc
 integration/wrangler.local.jsonc
 node_modules/
 dist/
+dist-team/
+wrangler.team.local.jsonc
 .wrangler/
 
 # Local environment and deployment configuration

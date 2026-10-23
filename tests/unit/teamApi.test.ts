@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { readFileSync } from 'node:fs'
 import { createSqliteD1 } from '../helpers/d1Sqlite'
@@ -16,7 +16,7 @@ beforeAll(async () => {
   signing = await generateKeyPair('RS256')
   keys = createLocalJWKSet({ keys: [{ ...await exportJWK(signing.publicKey), kid: 'test-key' }] })
 })
-afterEach(() => { disposals.splice(0).forEach(close => close()); accounts.get('member@example.com')!.active = true })
+afterEach(() => { disposals.splice(0).forEach(close => close()); accounts.get('member@example.com')!.active = true; vi.unstubAllGlobals(); vi.useRealTimers() })
 function fixture(seedSQL?: string) {
   const db = createSqliteD1(readFileSync('schema.sql', 'utf8'))
   if (seedSQL) db.sqlite.exec(seedSQL)
@@ -26,17 +26,78 @@ function fixture(seedSQL?: string) {
     DB: db.db, PUBLIC_ORIGIN: origin, ACCESS_TEAM_DOMAIN: 'test.cloudflareaccess.com', ACCESS_AUD: 'team-aud',
     IDENTITY: { async getAccountByEmail(email) { return accounts.get(email) ?? null } },
   }
-  async function request(path: string, { email = 'admin@example.com', method = 'GET', body, token, headers = {} }:
-    { email?: string; method?: string; body?: unknown; token?: string; headers?: Record<string, string> } = {}) {
+  async function request(path: string, { email = 'admin@example.com', method = 'GET', body, token, headers = {}, raw }:
+    { email?: string; method?: string; body?: unknown; token?: string; headers?: Record<string, string>; raw?: BodyInit } = {}) {
     const assertion = token ?? await new SignJWT({ email, type: 'app' }).setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
       .setIssuer('https://test.cloudflareaccess.com').setAudience('team-aud').setSubject(email).setIssuedAt().setExpirationTime('5m').sign(signing.privateKey)
     return handleTeam(new Request(origin + path, { method, headers: {
       'cf-access-jwt-assertion': assertion, ...(method !== 'GET' ? { origin, 'content-type': 'application/json' } : {}), ...headers,
-    }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }), env, keys)
+    }, ...(raw !== undefined ? { body: raw } : body !== undefined ? { body: JSON.stringify(body) } : {}) }), env, keys)
   }
   return { env, request, db }
 }
 describe('team HTTP boundary', () => {
+  it('rejects icon redirects, bounds the complete fetch and separately limits icon attempts', async () => {
+    const { env, request } = fixture()
+    env.ICON_FETCH_HOSTS = 'icons.example.com'
+    env.ICONS = { put: vi.fn() } as unknown as R2Bucket
+    const network = vi.fn(async () => new Response(null, { status: 302, headers: { location: 'http://127.0.0.1/private' } }))
+    vi.stubGlobal('fetch', network)
+    expect((await request('/api/admin/icons/fetch', { method: 'POST', body: { url: 'https://icons.example.com/icon' } })).status).toBe(422)
+    expect(network.mock.calls).toHaveLength(1)
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array(262145), { headers: { 'content-type': 'image/png' } })))
+    expect((await request('/api/admin/icons/fetch', { method: 'POST', body: { url: 'https://icons.example.com/icon' } })).status).toBe(413)
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+    vi.useFakeTimers()
+    const pending = request('/api/admin/icons/fetch', { method: 'POST', body: { url: 'https://icons.example.com/slow' } })
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled(), { timeout: 1000 })
+    await vi.advanceTimersByTimeAsync(5001)
+    expect((await pending).status).toBe(504)
+    vi.useRealTimers()
+    for (let i = 0; i < 7; i++) await request('/api/admin/icons', { method: 'POST', raw: 'invalid', headers: { 'content-type': 'image/png' } })
+    const limited = await request('/api/admin/icons', { method: 'POST', raw: 'invalid', headers: { 'content-type': 'image/png' } })
+    expect(limited.status).toBe(429)
+    expect(env.ICONS.put).not.toHaveBeenCalled()
+  })
+  it('stores only bounded raster icons and serves them only to authorized app viewers', async () => {
+    const { env, request } = fixture()
+    const objects = new Map<string, { body: Uint8Array; httpMetadata: { contentType: string } }>()
+    env.ICONS = {
+      async put(key: string, body: Uint8Array, options: { httpMetadata: { contentType: string } }) { objects.set(key, { body, httpMetadata: options.httpMetadata }) },
+      async get(key: string) { return objects.get(key) ?? null },
+    } as unknown as R2Bucket
+    const image = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jCJkAAAAASUVORK5CYII=', 'base64'))
+    const upload = await request('/api/admin/icons', { method: 'POST', raw: image, headers: { 'content-type': 'image/png' } })
+    expect(upload.status).toBe(200)
+    const icon = (await upload.json()).data.url
+    expect((await request(icon)).headers.get('content-type')).toBe('image/png')
+    expect((await request(icon, { email: 'member@example.com' })).status).toBe(404)
+    expect((await request('/api/admin/icons', { email: 'member@example.com', method: 'POST', raw: image, headers: { 'content-type': 'image/png' } })).status).toBe(403)
+    expect((await request('/api/admin/icons', { method: 'POST', raw: '<svg onload="bad()"/>', headers: { 'content-type': 'image/png' } })).status).toBe(415)
+    expect((await request('/api/admin/icons', { method: 'POST', raw: new Uint8Array(262145), headers: { 'content-type': 'image/png' } })).status).toBe(413)
+    const category = (await (await request('/api/admin/categories', { method: 'POST', body: { expected_version: 0, category: { title: '工具' } } })).json()).data
+    await request('/api/admin/apps', { method: 'POST', body: { expected_version: category.version, app: { category_id: category.id, title: '工具', url: 'https://app.example.com', icon } } })
+    const allowed = await request(icon, { email: 'member@example.com' })
+    expect(allowed.status).toBe(200)
+    expect(allowed.headers.get('cache-control')).toBe('no-store')
+    expect(new Uint8Array(await allowed.arrayBuffer())).toEqual(image)
+    for (const url of ['http://public.example.com/icon.png', 'https://127.0.0.1/icon.png', 'https://169.254.169.254/icon.png', 'https://other.example.com/icon.png']) {
+      expect((await request('/api/admin/icons/fetch', { method: 'POST', body: { url } })).status).toBe(422)
+    }
+  })
+  it('authenticates static assets and restricts member-directory data to administrators', async () => {
+    const { env, request } = fixture()
+    env.ASSETS = { async fetch() { return new Response('<!doctype html><title>ITEINav</title>', { headers: { 'content-type': 'text/html' } }) } }
+    env.IDENTITY.listAccounts = async () => [{ id: 'member-1', username: 'member', active: true }]
+    expect((await handleTeam(new Request(origin + '/'), env, keys)).status).toBe(401)
+    const page = await request('/')
+    expect(page.status).toBe(200)
+    expect(page.headers.get('cache-control')).toBe('no-store')
+    expect(page.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")
+    expect((await request('/api/admin/members', { email: 'member@example.com' })).status).toBe(403)
+    expect((await (await request('/api/admin/members')).json()).data).toEqual([{ id: 'member-1', username: 'member', active: true }])
+    expect((await request('/api/recover')).status).toBe(404)
+  })
   it('rejects anonymous and forged headers, and resolves a signed identity to its current account', async () => {
     const { env, request } = fixture()
     const anonymous = await handleTeam(new Request(origin + '/api/me', { headers: { 'cf-access-authenticated-user-email': 'admin@example.com' } }), env, keys)

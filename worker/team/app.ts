@@ -6,12 +6,19 @@ import { appInput, categoryInput, integer, object, validateRelations } from './v
 import { commit, insertApp, insertCategory, limitWrites, readCatalog, updateApp, updateCategory, visibleCatalog } from './store'
 import { buildColumnUpdateChunks } from '../lib/db/sort'
 import { parseImport } from './import'
+import { fetchIcon, uploadIcon } from './icons'
 export interface TeamEnv {
   DB: D1Database
   PUBLIC_ORIGIN: string
   ACCESS_TEAM_DOMAIN: string
   ACCESS_AUD: string
-  IDENTITY: { getAccountByEmail(email: string): Promise<{ id: string; username: string; email: string; role: string; active: boolean } | null> }
+  AUTH_URL?: string
+  ICONS?: R2Bucket
+  ICON_FETCH_HOSTS?: string
+  IDENTITY: {
+    getAccountByEmail(email: string): Promise<{ id: string; username: string; email: string; role: string; active: boolean } | null>
+    listAccounts?(actorId: string): Promise<{ id: string; username: string; active: boolean }[]>
+  }
   ASSETS?: { fetch(request: Request): Promise<Response> }
 }
 const jwks = new Map<string, JWTVerifyGetKey>()
@@ -46,14 +53,28 @@ export async function handleTeam(request: Request, env: TeamEnv, keys?: JWTVerif
   try {
     const account = await authenticate(request, env, keys)
     const path = new URL(request.url).pathname
-    if (request.method === 'GET' && path === '/api/me') return reply({ id: account.id, username: account.username, role: account.role })
+    if (request.method === 'GET' && path === '/api/me') return reply({ id: account.id, username: account.username, role: account.role, identity_url: env.AUTH_URL })
     if (request.method === 'GET' && path === '/api/apps') return reply(visibleCatalog(await readCatalog(env.DB), account, new URL(request.url).searchParams.get('q') ?? ''))
+    if (request.method === 'GET' && /^\/api\/icons\/[a-f0-9-]{36}$/.test(path)) {
+      if (account.role !== 'admin' && !visibleCatalog(await readCatalog(env.DB), account).apps.some(app => app.icon === path)) return reply(null, 404, 'not_found', '图标不存在')
+      const icon = await env.ICONS?.get(path.split('/').pop()!)
+      if (!icon) return reply(null, 404, 'not_found', '图标不存在')
+      return new Response(icon.body, { headers: { 'content-type': icon.httpMetadata?.contentType ?? 'application/octet-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" } })
+    }
     if (path.startsWith('/api/admin/')) {
       if (account.role !== 'admin') throw new TeamError(403, 'forbidden', '仅管理员可执行此操作')
+      if (request.method === 'GET' && path === '/api/admin/members') {
+        if (!env.IDENTITY.listAccounts) throw new TeamError(503, 'identity_unavailable', '成员目录暂时不可用')
+        return reply(await env.IDENTITY.listAccounts(account.id))
+      }
       if (request.method === 'GET' && path === '/api/admin/catalog') return reply(await readCatalog(env.DB))
       if (request.method === 'GET' && path === '/api/admin/export') return reply({ format: 'iteinav', schema_version: 1, ...await readCatalog(env.DB) })
       if (request.method !== 'GET') {
         if (request.headers.get('origin') !== env.PUBLIC_ORIGIN) throw new TeamError(403, 'forbidden_origin', '请求来源不符')
+        if (request.method === 'POST' && path === '/api/admin/icons') {
+          await limitWrites(env.DB, account.id, 'icon', 10)
+          return reply(await uploadIcon(request, env.ICONS))
+        }
         await limitWrites(env.DB, account.id)
         if (!request.headers.get('content-type')?.startsWith('application/json')) throw new TeamError(415, 'unsupported_type', '需要 JSON 请求')
         const bytes = await readBoundedBody(request.body, 2 * 1024 * 1024)
@@ -61,6 +82,10 @@ export async function handleTeam(request: Request, env: TeamEnv, keys?: JWTVerif
         let body
         try { body = object(JSON.parse(new TextDecoder().decode(bytes))) }
         catch { throw new TeamError(422, 'invalid_input', 'JSON 格式错误') }
+        if (request.method === 'POST' && path === '/api/admin/icons/fetch') {
+          await limitWrites(env.DB, account.id, 'icon', 10)
+          return reply(await fetchIcon(body.url, env.ICON_FETCH_HOSTS ?? '', env.ICONS))
+        }
         if (request.method === 'POST' && path === '/api/admin/import/preview') return reply(parseImport(body.document))
         const expected = integer(body.expected_version)
         const catalog = await readCatalog(env.DB)
@@ -121,6 +146,18 @@ export async function handleTeam(request: Request, env: TeamEnv, keys?: JWTVerif
           ]))
         }
       }
+    }
+    if (request.method === 'GET' && path === '/logout' && env.AUTH_URL) {
+      return new Response(null, { status: 302, headers: { location: `${env.AUTH_URL}/logout.html`, 'cache-control': 'no-store' } })
+    }
+    if (['GET', 'HEAD'].includes(request.method) && (path === '/' || path.startsWith('/assets/')) && env.ASSETS) {
+      const asset = await env.ASSETS.fetch(request)
+      const response = new Response(asset.body, asset)
+      response.headers.set('cache-control', 'no-store')
+      response.headers.set('x-content-type-options', 'nosniff')
+      response.headers.set('referrer-policy', 'no-referrer')
+      response.headers.set('content-security-policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+      return response
     }
     return reply(null, 404, 'not_found', '接口不存在')
   } catch (error) {

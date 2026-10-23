@@ -17,6 +17,7 @@ form.addEventListener('submit', async event => {
     if (!response.ok) throw new Error(response.status === 429 ? '登录尝试过多，请稍后重试。' : '用户名或密码错误，或账号已停用。')
     form.reset()
     if (result.redirect && result.url) location.assign(result.url)
+    else if (result.user?.role === 'admin') location.assign('/admin.html')
     else status.textContent = '已登录，请返回应用继续访问。'
   } catch (error) {
     status.className = 'error'

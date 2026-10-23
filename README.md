@@ -1,7 +1,9 @@
 <!-- ITEINav modification: add project entry; upstream README retained below. -->
 # ITEINav
 
-基于 CF-Navs `5f1b50a` 二次开发。当前处于基线与身份验证阶段，团队权限及 ITEI 界面尚未上线。
+基于 CF-Navs `5f1b50a` 二次开发。团队导航、账号权限和管理界面已具备本地验证入口；真实 Cloudflare 接入和上线验收暂缓。
+
+运行 `npm run preview:team`，打开终端给出的本地入口。预览使用一次性数据和本地 Access 测试身份，详情见 [本地开发指南](docs/guides/TEAM_LOCAL.md)。
 
 入口：[实施方案](docs/IMPLEMENTATION_PLAN.md)、[需求](docs/PRD.md)、[技术设计](docs/TECH_SPEC.md)、[验收](docs/ACCEPTANCE.md)、[当前待办](docs/BACKLOG.md)、[验证记录](docs/verification/BOOTSTRAP.md)。
 

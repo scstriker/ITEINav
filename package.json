@@ -9,13 +9,13 @@
   },
   "scripts": {
     "dev:web": "vite",
-    "build": "vite build",
+    "build": "vite build && npm run build:team",
     "build:icon-compat": "vite build --mode icon-compat",
     "type-check": "tsc --noEmit && svelte-check --tsconfig ./tsconfig.json",
     "test": "node --experimental-sqlite node_modules/vitest/vitest.mjs run",
     "test:icon-storage": "node scripts/icon-storage-regression.mjs",
     "smoke": "node scripts/smoke-local.mjs",
-    "build:team-worker": "wrangler deploy --dry-run --config wrangler.team.jsonc --outdir .wrangler/team-build",
+    "build:team-worker": "npm run build:team && wrangler deploy --dry-run --config wrangler.team.jsonc --outdir .wrangler/team-build",
     "smoke:team": "npm run build:team-worker && npm --prefix identity run build && node --experimental-sqlite --experimental-strip-types scripts/team-smoke.mjs",
     "perf:audit": "node scripts/perf-audit.mjs",
     "regression:icons:local": "node scripts/smoke-local.mjs --icons",
@@ -28,7 +28,9 @@
     "dev": "node scripts/wrangler-config.mjs dev",
     "deploy": "npm run build && node scripts/wrangler-config.mjs deploy",
     "db:init": "node scripts/wrangler-config.mjs d1 execute DB --local --file=./schema.sql",
-    "db:init:remote": "node scripts/wrangler-config.mjs d1 execute DB --remote --file=./schema.sql"
+    "db:init:remote": "node scripts/wrangler-config.mjs d1 execute DB --remote --file=./schema.sql",
+    "build:team": "vite build --config vite.team.config.ts",
+    "preview:team": "npm run build:team-worker && npm --prefix identity run build && node --experimental-sqlite --experimental-strip-types scripts/team-preview.mjs"
   },
   "cloudflare": {
     "label": "CF-Navs",
@@ -62,6 +64,7 @@
     "ws": "^8.21.0"
   },
   "dependencies": {
+    "@tabler/icons-svelte": "3.49.0",
     "hono": "^4.13.5",
     "jose": "6.1.3",
     "sortablejs": "^1.15.3"

@@ -16,3 +16,5 @@ footer { padding: 24px; text-align: center; }
 #status { min-height: 24px; }
 #status.error { color: var(--danger); }
 @media (max-width: 520px) { main { margin: 32px 16px; padding: 24px; } header { padding-inline: 16px; } }
+
+header{display:flex;align-items:center;padding:0 24px 0 0;gap:16px}header img{height:56px;width:132px;object-fit:contain;background:#fff;padding:14px 32px 14px 16px;clip-path:polygon(0 0,100% 0,calc(100% - var(--slash)) 100%,0 100%)}header span{margin:0}:focus-visible{outline:2px solid var(--focus);outline-offset:2px}

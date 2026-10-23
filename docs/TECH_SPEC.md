@@ -55,9 +55,15 @@
 
 团队数据 API 已在 `worker/team/` 实现，复用上游分类/书签表、分类层级校验、URL 协议规则和分块排序 SQL。团队迁移增加应用属性、全局版本、原子写入断言、审计及限流表。HTTP 测试使用真实 SQLite；`npm run smoke:team` 使用真实本地 Workers/D1 和身份 RPC，只模拟外部 Access JWKS。配置缺失时返回 503。
 
-当前完成本地二开基线、独立身份实现与联调样例。导航 Worker 仍执行上游单管理员行为，不能据此宣称团队私有版可上线。真实域名绑定、Access、Tunnel 和身份数据库尚未配置。用户于 2026-10-23 允许先继续后续开发，AC-003、AC-009 等真实验证保留为上线前置，见 ADR-004。
+团队入口已接入 `src/team/` 的 Svelte 页面，使用 `vite.team.config.ts` 构建到 `dist-team/`。导航和后台复用上游分类树、Sortable action 与排序队列；不加载旧安装器、自定义脚本、Service Worker 或私有快照。`npm run build` 同时构建上游回归资产与团队资产，只有 `wrangler.team.jsonc` 对应团队 Worker。旧部署命令不能用于团队版。
 
-前端视觉将按 ITEI 改造，继续使用现有 Svelte 与 Vite。没有引入 React 或第二套 UI 框架。
+前端直接引入 ITEI tokens、本地 Logo 和 Tabler Svelte 图标。分类、搜索、内外网筛选、身份方式、管理表单、拖拽、指定成员与导入预览均已接入。私有数据只在内存保存，主题偏好可保存在 localStorage。图标正文由 R2 提供，读取时校验应用可见范围；抓取只允许部署维护者配置的可信公网域名。
+
+身份服务增加同源成员管理页，以及再次检查管理员身份的 `IdentityDirectory.listAccounts` RPC。密码重置页面连续调用密码更新和会话撤销；第二步失败会明确提示重试。
+
+`npm run preview:team` 启动本机预览。入口仅绑定 loopback，Access JWT 为运行器生成的测试签名，业务、身份、静态资源和 R2 使用真实本地 Workers 运行时。Miniflare 5 的静态资源磁盘名称在多 Worker 间重复，运行器用临时合并目录规避；生产配置保持两个独立目录。
+
+真实域名绑定、Access、Tunnel 和身份数据库尚未配置。用户于 2026-10-23 允许先继续后续开发，AC-003、AC-009 等真实验证保留为上线前置，见 ADR-004。
 
 ## 9. 决策与来源
 
