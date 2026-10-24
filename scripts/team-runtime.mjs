@@ -22,7 +22,7 @@ const assetRoot = resolve(path('../.wrangler/'))
 const assetDir = mkdtempSync(resolve(assetRoot, 'team-assets-'))
 cpSync(path('../dist-team/'), assetDir, { recursive: true })
 cpSync(path('../identity/public/'), assetDir, { recursive: true })
-const mf = new Miniflare(convertV4MiniflareOptions({ workers: [
+const runtimeOptions = { workers: [
   { name: 'navigation', modules: true, scriptPath: path('../.wrangler/team-build/index.js'), compatibilityDate: '2026-09-11', compatibilityFlags: ['nodejs_compat'],
     bindings: { PUBLIC_ORIGIN: origin, ACCESS_TEAM_DOMAIN: 'test.cloudflareaccess.com', ACCESS_AUD: 'nav-aud', AUTH_URL: authOrigin }, d1Databases: { DB: 'team-smoke' }, r2Buckets: { ICONS: 'team-icons' },
     assets: { directory: assetDir, binding: 'ASSETS', run_worker_first: true, routerConfig: { has_user_worker: true } },
@@ -32,7 +32,8 @@ const mf = new Miniflare(convertV4MiniflareOptions({ workers: [
     ...readdirSync(identityDir).filter(file => file.endsWith('.css')).map(file => ({ type: 'Text', path: identityDir + file }))],
     compatibilityDate: '2026-09-11', compatibilityFlags: ['nodejs_compat'], bindings: { AUTH_URL: authOrigin, NAV_URL: origin, BETTER_AUTH_SECRET: secret },
     d1Databases: { AUTH_DB: 'team-identity-smoke' }, assets: { directory: assetDir, binding: 'ASSETS', run_worker_first: true, routerConfig: { has_user_worker: true } } },
-] }))
+] }
+const mf = new Miniflare(convertV4MiniflareOptions(runtimeOptions))
   const dispose = async () => {
     await mf.dispose()
     const child = relative(assetRoot, assetDir)
@@ -55,10 +56,16 @@ try {
   await auth.api.createUser({ body: { name: 'Administrator', email: 'admin@example.com', password, role: 'admin', data: { username: 'administrator' } } })
   user = (await auth.api.createUser({ body: { name: 'Member', email: 'member@example.com', password, data: { username: 'member' } } })).user
   }
-  const worker = await mf.getWorker('navigation')
+  let worker = await mf.getWorker('navigation')
+  let identity = await mf.getWorker('identity')
+  const replaceNavigation = async (scriptPath = path('../.wrangler/team-build/index.js')) => {
+    runtimeOptions.workers[0].scriptPath = scriptPath
+    await mf.setOptions(convertV4MiniflareOptions(runtimeOptions))
+    worker = await mf.getWorker('navigation')
+    identity = await mf.getWorker('identity')
+  }
   const jwt = email => new SignJWT({ email, type: 'app' }).setProtectedHeader({ alg: 'RS256', kid: key.kid }).setSubject(email)
     .setIssuer('https://test.cloudflareaccess.com').setAudience('nav-aud').setIssuedAt().setExpirationTime('5m').sign(pair.privateKey)
-  const identity = await mf.getWorker('identity')
-  return { mf, worker, identity, jwt, user, password, secret, origin, authOrigin, dispose }
+  return { mf, get worker() { return worker }, get identity() { return identity }, jwt, user, password, secret, origin, authOrigin, replaceNavigation, dispose }
 } catch (error) { await dispose(); throw error }
 }
