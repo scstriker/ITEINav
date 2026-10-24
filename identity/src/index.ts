@@ -1,6 +1,7 @@
 import { WorkerEntrypoint } from 'cloudflare:workers'
 import { createIdentity } from './auth'
 import tokens from '../../itei-design-system/tokens.css'
+import { loggedRequest } from '../../shared/requestLog'
 
 export interface IdentityEnv {
   AUTH_DB: D1Database
@@ -29,6 +30,9 @@ export class IdentityDirectory extends WorkerEntrypoint<IdentityEnv> {
 
 export default class IdentityWorker extends WorkerEntrypoint<IdentityEnv> {
   async fetch(request: Request): Promise<Response> {
+    return loggedRequest('identity', request, () => this.handle(request))
+  }
+  private async handle(request: Request): Promise<Response> {
     if (!this.env.AUTH_URL || !this.env.BETTER_AUTH_SECRET || this.env.BETTER_AUTH_SECRET.length < 32) {
       return Response.json({ error: 'identity_not_configured' }, { status: 503, headers: { 'cache-control': 'no-store' } })
     }

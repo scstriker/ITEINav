@@ -5,6 +5,7 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
   "preview_urls": false,
+  "observability": { "logs": { "enabled": true, "invocation_logs": false } },
   "assets": { "directory": "dist-team", "binding": "ASSETS", "run_worker_first": true },
   "vars": { "PUBLIC_ORIGIN": "https://nav.example.com", "AUTH_URL": "https://auth.example.com", "ACCESS_TEAM_DOMAIN": "unconfigured.invalid", "ACCESS_AUD": "", "ICON_FETCH_HOSTS": "" },
   "r2_buckets": [{ "binding": "ICONS", "bucket_name": "iteinav-icons" }],

@@ -5,6 +5,8 @@
 
 运行 `npm run preview:team`，打开终端给出的本地入口。预览使用一次性数据和本地 Access 测试身份，详情见 [本地开发指南](docs/guides/TEAM_LOCAL.md)。
 
+团队版部署检查、日志、备份恢复和待补齐的真实验收见 [运维指南](docs/guides/OPERATIONS.md)。`npm run deploy` 已切换为团队入口；下方上游部署说明不适用于团队版。
+
 入口：[实施方案](docs/IMPLEMENTATION_PLAN.md)、[需求](docs/PRD.md)、[技术设计](docs/TECH_SPEC.md)、[验收](docs/ACCEPTANCE.md)、[当前待办](docs/BACKLOG.md)、[验证记录](docs/verification/BOOTSTRAP.md)。
 
 以下保留上游 README，描述的是 CF-Navs 基线能力。生产部署请以 ITEINav 技术设计和实际配置为准。

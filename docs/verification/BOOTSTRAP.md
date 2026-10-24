@@ -85,3 +85,17 @@ Miniflare 多 Worker 的静态资源共用内部服务名，首次组合运行�
 本地截图保存在忽略目录 `docs/local/`：`team-desktop-light.png`、`team-desktop-dark.png`、`team-mobile-light.png`、`team-mobile-dark.png` 和 `team-members.png`。预览启动方式见 `docs/guides/TEAM_LOCAL.md`。
 
 这些结果证明 AC-005/006/010/011/014 的本地 UI 和接口行为。应用地址为示例域名，Access 签名由本地夹具生成；真实单点登录、Tunnel、线上防绕过、运营商网络和真机行为仍需按原验收标准执行。
+
+## 本地运维准备（2026-10-24）
+
+| 检查 | 结果与范围 |
+|---|---|
+| 请求日志 HTTP 用例 | 首次因缺少 `X-Request-ID` 失败；随后补对象 ID 断言也先失败。实现后验证成功/拒绝请求、唯一编号、对象 ID 和敏感输入不进入日志 |
+| 全量测试与静态检查 | 189 个文件、2,161 项通过；根项目 0 errors、0 warnings，身份类型、完整前端构建、文档结构和差异检查通过 |
+| 团队与身份 smoke | 真实本地 Workers/D1/R2/RPC、目录写入、图标权限、停用、身份登录和 ES256 OIDC 通过 |
+| 部署入口 | 缺少本地配置时拒绝；导航/身份的隔离示例配置打包预演均成功，关闭 `run_worker_first` 时均拒绝；未上传，示例配置已删除 |
+| `npm run recovery:team` | 完整本地 SQL 与 R2 清单、字节及元数据恢复到空运行器后，目录一致；指定成员可见性、源站隐藏、原用户 ID/密码和原签名公钥均保留 |
+
+恢复演练先遇到本地导出 PRAGMA 参数形状不符，改为安装版 Wrangler 实际使用的形式。随后向自动初始化的运行器恢复时出现“table categories already exists”，新增空库模式后通过。原运行器在恢复前已释放，恢复不依赖原存储目录；SQL 中的引号和多行文本也已验证。
+
+恢复演练保留原身份 secret，独立保存并核对 SHA-256，再导入 SQL 和图标元数据；结束时清理本轮临时数据。它提供 AC-016 的本地恢复证据，不能替代云端导出、隔离资源恢复或 Worker Version 回滚。操作顺序、备份边界和真实验收记录项见 `docs/guides/OPERATIONS.md`。

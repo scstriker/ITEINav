@@ -6,6 +6,8 @@
 
 ## 2. 认证和响应
 
+每个响应带服务端生成的 `X-Request-ID`，可与运行日志对应；成功目录写入还与审计记录 ID 对应。客户端提交的同名头不参与编号。
+
 业务 API 使用已验签的 `Cf-Access-Jwt-Assertion`，并检查身份服务中的当前账号状态。禁止信任 `Cf-Access-Authenticated-User-Email` 等单独的浏览器可构造头。管理员写操作额外检查服务端角色。
 
 成功响应沿用 `{ code: 0, msg: '', data }`；错误同时使用正确 HTTP 状态和稳定错误码。身份模块遵循 Better Auth 的协议响应，不强行包装 OIDC 响应。私有响应均为 `no-store`。

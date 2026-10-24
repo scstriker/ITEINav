@@ -24,8 +24,8 @@ export function visibleCatalog(catalog: TeamCatalog, user: TeamAccount, query = 
     .map(({ access: _access, allowed_user_ids: _users, source_url: _source, deployment_notes: _notes, ...row }) => row)
   return { version: catalog.version, categories, apps }
 }
-export async function commit(db: D1Database, expected: number, user: TeamAccount, action: string, statements: D1PreparedStatement[]) {
-  const id = crypto.randomUUID()
+export async function commit(db: D1Database, expected: number, user: TeamAccount, action: string, statements: D1PreparedStatement[], requestId?: string) {
+  const id = requestId ?? crypto.randomUUID()
   try {
     const results = await db.batch<{ id?: number }>([
       db.prepare('INSERT INTO team_write_guard(id, valid) VALUES (?, (SELECT version = ? FROM team_meta WHERE id = 1))').bind(id, expected),

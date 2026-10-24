@@ -5,6 +5,7 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
   "preview_urls": false,
+  "observability": { "logs": { "enabled": true, "invocation_logs": false } },
   "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": true },
   "rules": [{ "type": "Text", "globs": ["**/*.css"], "fallthrough": true }],
   "vars": { "AUTH_URL": "http://localhost:8789" },

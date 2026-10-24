@@ -8,12 +8,12 @@ import { generateKeyPair, exportJWK, SignJWT } from 'jose'
 import { createIdentity } from '../identity/src/auth.ts'
 
 
-export async function createTeamRuntime(origin = 'http://localhost:8790', authOrigin = 'http://localhost:8789') {
+export async function createTeamRuntime(origin = 'http://localhost:8790', authOrigin = 'http://localhost:8789', options = {}) {
 const path = relative => fileURLToPath(new URL(relative, import.meta.url))
 // Miniflare's local service proxy only permits local Origin headers for mutation requests.
 const pair = await generateKeyPair('RS256')
 const key = { ...await exportJWK(pair.publicKey), kid: 'local-access', alg: 'RS256' }
-const secret = randomBytes(48).toString('base64url')
+const secret = options.secret ?? randomBytes(48).toString('base64url')
 const password = randomBytes(24).toString('base64url')
 const identityDir = path('../identity/dist/')
 // Miniflare 5 currently names every assets disk service `assets:storage`.
@@ -40,6 +40,8 @@ const mf = new Miniflare(convertV4MiniflareOptions({ workers: [
     rmSync(assetDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
   }
 try {
+  let user
+  if (options.initialize !== false) {
   const db = await mf.getD1Database('DB', 'navigation')
   const upstream = new DatabaseSync(':memory:')
   try {
@@ -51,11 +53,12 @@ try {
   for (const sql of readFileSync(path('../identity/migrations/0001_identity.sql'), 'utf8').replace(/^--.*$/gm, '').split(';').map(s => s.trim()).filter(Boolean)) await authDB.prepare(sql).run()
   const auth = createIdentity({ database: authDB, baseURL: authOrigin, secret })
   await auth.api.createUser({ body: { name: 'Administrator', email: 'admin@example.com', password, role: 'admin', data: { username: 'administrator' } } })
-  const { user } = await auth.api.createUser({ body: { name: 'Member', email: 'member@example.com', password, data: { username: 'member' } } })
+  user = (await auth.api.createUser({ body: { name: 'Member', email: 'member@example.com', password, data: { username: 'member' } } })).user
+  }
   const worker = await mf.getWorker('navigation')
   const jwt = email => new SignJWT({ email, type: 'app' }).setProtectedHeader({ alg: 'RS256', kid: key.kid }).setSubject(email)
     .setIssuer('https://test.cloudflareaccess.com').setAudience('nav-aud').setIssuedAt().setExpirationTime('5m').sign(pair.privateKey)
   const identity = await mf.getWorker('identity')
-  return { mf, worker, identity, jwt, user, password, origin, authOrigin, dispose }
+  return { mf, worker, identity, jwt, user, password, secret, origin, authOrigin, dispose }
 } catch (error) { await dispose(); throw error }
 }

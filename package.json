@@ -26,11 +26,14 @@
     "setup:wrangler": "node scripts/create-wrangler-local.mjs",
     "wrangler": "node scripts/wrangler-config.mjs",
     "dev": "node scripts/wrangler-config.mjs dev",
-    "deploy": "npm run build && node scripts/wrangler-config.mjs deploy",
+    "deploy": "node scripts/team-deploy.mjs --deploy",
     "db:init": "node scripts/wrangler-config.mjs d1 execute DB --local --file=./schema.sql",
     "db:init:remote": "node scripts/wrangler-config.mjs d1 execute DB --remote --file=./schema.sql",
     "build:team": "vite build --config vite.team.config.ts",
-    "preview:team": "npm run build:team-worker && npm --prefix identity run build && node --experimental-sqlite --experimental-strip-types scripts/team-preview.mjs"
+    "preview:team": "npm run build:team-worker && npm --prefix identity run build && node --experimental-sqlite --experimental-strip-types scripts/team-preview.mjs",
+    "check:team-deploy": "node scripts/team-deploy.mjs --check",
+    "deploy:team:dry-run": "node scripts/team-deploy.mjs --dry-run",
+    "recovery:team": "npm run build:team-worker && npm --prefix identity run build && node --experimental-sqlite --experimental-strip-types scripts/team-recovery.mjs"
   },
   "cloudflare": {
     "label": "CF-Navs",

@@ -3,7 +3,8 @@ import type { TeamAccount } from '../../shared/team'
 import { readBoundedBody } from '../../shared/boundedBody'
 import { invalid, TeamError } from './errors'
 import { appInput, categoryInput, integer, object, validateRelations } from './validation'
-import { commit, insertApp, insertCategory, limitWrites, readCatalog, updateApp, updateCategory, visibleCatalog } from './store'
+import { commit as commitCatalog, insertApp, insertCategory, limitWrites, readCatalog, updateApp, updateCategory, visibleCatalog } from './store'
+import { loggedRequest, type RequestContext } from '../../shared/requestLog'
 import { buildColumnUpdateChunks } from '../lib/db/sort'
 import { parseImport } from './import'
 import { fetchIcon, uploadIcon } from './icons'
@@ -50,9 +51,20 @@ async function authenticate(request: Request, env: TeamEnv, keys?: JWTVerifyGetK
   return { ...account, role: account.role as TeamAccount['role'] }
 }
 export async function handleTeam(request: Request, env: TeamEnv, keys?: JWTVerifyGetKey): Promise<Response> {
+  return loggedRequest('navigation', request, context => routeTeam(request, env, context, keys))
+}
+async function routeTeam(request: Request, env: TeamEnv, context: RequestContext, keys?: JWTVerifyGetKey): Promise<Response> {
+  const commit: typeof commitCatalog = async (db, expected, user, action, statements) => {
+    const result = await commitCatalog(db, expected, user, action, statements, context.requestId)
+    if (result.id !== undefined) context.objectId = result.id
+    return result
+  }
   try {
     const account = await authenticate(request, env, keys)
+    context.actorId = account.id
     const path = new URL(request.url).pathname
+    const objectId = path.match(/^\/api\/admin\/(?:apps|categories)\/(\d+)$/)?.[1]
+    if (objectId && Number.isSafeInteger(Number(objectId))) context.objectId = Number(objectId)
     if (request.method === 'GET' && path === '/api/me') return reply({ id: account.id, username: account.username, role: account.role, identity_url: env.AUTH_URL })
     if (request.method === 'GET' && path === '/api/apps') return reply(visibleCatalog(await readCatalog(env.DB), account, new URL(request.url).searchParams.get('q') ?? ''))
     if (request.method === 'GET' && /^\/api\/icons\/[a-f0-9-]{36}$/.test(path)) {

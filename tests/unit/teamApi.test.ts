@@ -16,7 +16,7 @@ beforeAll(async () => {
   signing = await generateKeyPair('RS256')
   keys = createLocalJWKSet({ keys: [{ ...await exportJWK(signing.publicKey), kid: 'test-key' }] })
 })
-afterEach(() => { disposals.splice(0).forEach(close => close()); accounts.get('member@example.com')!.active = true; vi.unstubAllGlobals(); vi.useRealTimers() })
+afterEach(() => { disposals.splice(0).forEach(close => close()); accounts.get('member@example.com')!.active = true; vi.unstubAllGlobals(); vi.useRealTimers(); vi.restoreAllMocks() })
 function fixture(seedSQL?: string) {
   const db = createSqliteD1(readFileSync('schema.sql', 'utf8'))
   if (seedSQL) db.sqlite.exec(seedSQL)
@@ -37,6 +37,22 @@ function fixture(seedSQL?: string) {
   return { env, request, db }
 }
 describe('team HTTP boundary', () => {
+  it('returns a fresh request ID and logs only bounded operational metadata on success and rejection', async () => {
+    const { request } = fixture()
+    const output = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const response = await request('/api/me?token=secret-query', { headers: { cookie: 'session=secret-cookie', 'x-request-id': 'untrusted-id' } })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('x-request-id')).toMatch(/^[a-f0-9-]{36}$/)
+    expect(output).toHaveBeenLastCalledWith(expect.objectContaining({ request_id: response.headers.get('x-request-id'), route: '/api/me', status: 200, actor_id: 'admin-1' }))
+    const rejected = await request('/arbitrary-secret-path?code=secret-code', { token: 'secret-invalid-jwt' })
+    expect(rejected.status).toBe(401)
+    expect(rejected.headers.get('x-request-id')).not.toBe(response.headers.get('x-request-id'))
+    expect(output).toHaveBeenLastCalledWith(expect.objectContaining({ route: 'other', status: 401 }))
+    expect(JSON.stringify(output.mock.calls)).not.toMatch(/secret|untrusted-id|example.com/)
+    const created = await request('/api/admin/categories', { method: 'POST', body: { expected_version: 0, category: { title: '日志验证' } } })
+    const saved = (await created.json()).data
+    expect(output).toHaveBeenLastCalledWith(expect.objectContaining({ request_id: created.headers.get('x-request-id'), object_id: saved.id, status: 200 }))
+  })
   it('rejects icon redirects, bounds the complete fetch and separately limits icon attempts', async () => {
     const { env, request } = fixture()
     env.ICON_FETCH_HOSTS = 'icons.example.com'
