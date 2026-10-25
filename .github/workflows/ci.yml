@@ -25,12 +25,21 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            identity/package-lock.json
 
       - name: Install dependencies
         run: npm ci
 
+      - name: Install identity dependencies
+        run: npm --prefix identity ci
+
       - name: Type check
         run: npm run type-check
+
+      - name: Identity type check
+        run: npm --prefix identity run type-check
 
       - name: Unit tests
         run: npm test
@@ -42,5 +51,15 @@ jobs:
       # ASSETS 绑定要有 ./dist；脚本自己管临时 D1、空闲端口、一次性凭据与拆除。
       - name: API smoke test (L1)
         run: npm run smoke
+        env:
+          WRANGLER_SEND_METRICS: false
+
+      - name: Team session smoke test (L1)
+        run: npm run smoke:team:session
+        env:
+          WRANGLER_SEND_METRICS: false
+
+      - name: Team Access compatibility smoke test (L1)
+        run: node --experimental-sqlite --experimental-strip-types scripts/team-smoke.mjs
         env:
           WRANGLER_SEND_METRICS: false

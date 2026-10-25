@@ -77,7 +77,7 @@ npm run deploy -- --identity
 npm run deploy
 ```
 
-当前仓库只有上游远端，禁止向 `upstream` 推送。本项目尚未接入自动部署；后续接入自己的仓库时，应将 CI 构建入口明确设为团队版。
+项目自己的 GitHub 仓库使用 `origin`，禁止向 `upstream` 推送。推送 `develop` 会执行类型、测试、构建和本地运行时检查；当前 CI 不部署 Cloudflare，也不读取生产凭据。后续启用自动部署时，应明确使用团队版入口。
 
 ## 请求日志和审计
 

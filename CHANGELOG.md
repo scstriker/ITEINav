@@ -8,6 +8,7 @@
 ## [Unreleased]
 
 <!-- ITEINav modification: bootstrap delivery, upstream releases retained below. -->
+- ITEI-007：完善 GitHub CI，安装并缓存独立身份模块依赖，执行身份类型检查，以及自身会话和 Access 两种团队模式的本地运行时验证。CI 只检查代码，不发布 Cloudflare 或读取生产凭据。
 - ITEI-006：按 ADR-005 部署使用自身会话认证的私有导航。导航与身份共用正式 HTTPS 入口，身份 Worker 仅通过 service binding 到达；签名 Cookie、有效 D1 会话和当前账号共同决定权限。小图标可存入 D1，无需开通 Access 或 R2。全量 2,161 项测试、类型检查、构建及 session/Access 本地运行时回归通过；真实 HTTPS 登录、成员写入拒绝、图标权限、停用、退出和默认域边界已验证，首次两库备份已留存。跨应用 SSO、Tunnel 和运营商验证继续作为后续工作。
 - ITEI-001：建立固定上游二开基线、项目规范、需求/技术/验收文档和三项 ADR。基线测试 2,133 项与 API 冒烟 109 项通过。Windows smoke 清理加入文件锁重试；验证记录见 `docs/verification/BOOTSTRAP.md`。身份和团队版业务仍在后续阶段。
 - ITEI-002 本地阶段：新增独立身份 Worker、账号管理、OIDC ES256、首次初始化工具、普通 Web 和 Agent 联调样例。全量 2,146 项测试、类型检查、构建及新增 Workers/D1 smoke 通过；样例覆盖 SSE/WebSocket 和停用后的旧连接关闭。真实 Access、Tunnel 和网络验收待执行，未切换导航认证或改造业务 UI。
