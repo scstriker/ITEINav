@@ -10,6 +10,8 @@
 
 业务 API 使用已验签的 `Cf-Access-Jwt-Assertion`，并检查身份服务中的当前账号状态。禁止信任 `Cf-Access-Authenticated-User-Email` 等单独的浏览器可构造头。管理员写操作额外检查服务端角色。
 
+上述 JWT 规则适用于 `AUTH_MODE=access`。当前优先部署的 `session` 模式通过身份 RPC 验证同域 Better Auth Cookie 和数据库会话，再检查当前账号状态；Access JWT 不能代替 Cookie。登录和身份管理 HTTP 由导航转发到私有身份 Worker。匿名访问 `/` 跳转 `/sign-in`，匿名 API 仍返回 401。
+
 成功响应沿用 `{ code: 0, msg: '', data }`；错误同时使用正确 HTTP 状态和稳定错误码。身份模块遵循 Better Auth 的协议响应，不强行包装 OIDC 响应。私有响应均为 `no-store`。
 
 ## 3. 团队业务接口
@@ -30,7 +32,7 @@
 | `POST /api/admin/import` | 已校验数据和预期版本 | 管理员，事务写入；无效数据 422 |
 | `GET /api/admin/export` | 可恢复的版本化 JSON | 管理员，只读 |
 | `GET /api/admin/members` | ID、用户名和启用状态；最多 1000 人 | 管理员；身份 RPC 再核验当前管理员 |
-| `POST /api/admin/icons` | 原始图片正文，返回 `{url}` | 管理员；存入 R2，不修改目录版本 |
+| `POST /api/admin/icons` | 原始图片正文，返回 `{url}` | 管理员；按配置存入 R2 或 D1，不修改目录版本 |
 | `POST /api/admin/icons/fetch` | `{url}`，返回受控图标地址 | 管理员；仅抓取配置允许的可信域名 |
 | `GET /api/icons/:uuid` | 图片正文 | 管理员或可见应用引用该图标的成员；`no-store` |
 
@@ -53,3 +55,5 @@
 团队入口不挂载旧单管理员登录、安装器、恢复入口和公开读取。已覆盖这些旧路径在有效身份下返回 404，匿名请求返回 401。原上游入口和对应测试仅供基线追溯，不能用于团队部署。
 
 `/` 与 `/assets/` 也先验签、检查当前账号，再读取静态资源。`GET /logout` 跳转身份服务的退出页面；页面撤销身份会话后，前往 `NAV_URL` 的 Access 退出地址。其他应用会话的撤销仍需真实验证。
+
+在 `session` 模式下，私有静态资源先校验 Cookie 会话；退出后返回同域登录页，不调用 Access。公开身份页面只提供表单，成员数据和写操作仍要求管理员会话。

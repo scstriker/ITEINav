@@ -2,6 +2,8 @@
 
 本模块是 ITEINav 身份阶段的可运行实现。它不修改上游导航的登录入口。实际验收状态见 [待办](../docs/BACKLOG.md)，证据见 [启动记录](../docs/verification/BOOTSTRAP.md)。
 
+当前导航可采用 `AUTH_MODE=session`：身份 Worker 保持私有，通过导航的 `AUTH_SERVICE` 转发同域登录与成员管理，通过 `IdentityDirectory.getAccountBySession(cookie)` 校验签名 Cookie、数据库会话和当前账号。初始化输入增加 `authMode: "session"` 后无需 Access team domain，也不生成 OIDC 客户端。部署步骤见 [运维指南](../docs/guides/OPERATIONS.md)。下文 Access 和 OIDC 配置用于后续跨应用接入。
+
 ## 安装和验证
 
 先在仓库根目录执行 `npm ci`，再进入本目录执行 `npm ci`。Node.js 要求沿用根项目。开发工具由根目录提供，身份依赖单独锁定到 Better Auth / OAuth Provider `1.7.10`、jose `6.1.3`。
@@ -40,7 +42,7 @@ npm run dev
 |---|---|
 | `GET /sign-in` | 用户名密码登录页面；不开放注册 |
 | `GET /admin` | 成员管理页面；数据与操作均需管理员身份会话 |
-| `GET /logout` | 撤销身份会话，随后进入配置的导航 Access 退出地址 |
+| `GET /logout` | 撤销身份会话；session 模式回登录页，Access 模式进入导航 Access 退出地址 |
 | `POST /api/auth/sign-in/username` | 登录；每 IP 每 60 秒最多 5 次 |
 | `GET /api/auth/get-session` | 当前身份会话 |
 | `POST /api/auth/sign-out` | 退出身份会话 |

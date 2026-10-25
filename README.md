@@ -1,7 +1,7 @@
 <!-- ITEINav modification: add project entry; upstream README retained below. -->
 # ITEINav
 
-基于 CF-Navs `5f1b50a` 二次开发。团队导航、账号权限和管理界面已具备本地验证入口；真实 Cloudflare 接入和上线验收暂缓。
+基于 CF-Navs `5f1b50a` 二次开发。团队导航、账号权限和后台支持同域用户名登录，可使用 Workers 与 D1 独立部署；Access 和跨应用统一登录按 [ADR-005](docs/decisions/ADR-005.md) 后续接入。
 
 运行 `npm run preview:team`，打开终端给出的本地入口。预览使用一次性数据和本地 Access 测试身份，详情见 [本地开发指南](docs/guides/TEAM_LOCAL.md)。
 

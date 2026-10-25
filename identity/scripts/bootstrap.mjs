@@ -7,7 +7,8 @@ import { createIdentity } from '../src/auth.ts'
 export async function createBootstrap(config) {
   const origin = new URL(config.authURL)
   if (origin.protocol !== 'https:' || origin.href !== origin.origin + '/') throw new Error('authURL must be an HTTPS origin')
-  if (!/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(config.teamDomain)) throw new Error('Invalid Access team domain')
+  if (config.authMode !== undefined && !['access', 'session'].includes(config.authMode)) throw new Error('Invalid authMode')
+  if (config.authMode !== 'session' && !/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(config.teamDomain)) throw new Error('Invalid Access team domain')
   if (!/^[a-zA-Z0-9_]{3,30}$/.test(config.username) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(config.email)) throw new Error('Invalid administrator username or email')
   const secret = randomBytes(48).toString('base64url')
   const password = randomBytes(24).toString('base64url')
@@ -22,7 +23,7 @@ export async function createBootstrap(config) {
     }))
     if (login.status !== 200) throw new Error('Bootstrap administrator login failed')
     const cookie = login.headers.getSetCookie().map(value => value.split(';')[0]).join('; ')
-    const client = await auth.api.adminCreateOAuthClient({ headers: new Headers({ cookie }), body: {
+    const client = config.authMode === 'session' ? null : await auth.api.adminCreateOAuthClient({ headers: new Headers({ cookie }), body: {
       client_name: 'Cloudflare Access', redirect_uris: [`https://${config.teamDomain}/cdn-cgi/access/callback`],
       skip_consent: true, token_endpoint_auth_method: 'client_secret_basic', require_pkce: false,
       scope: 'openid profile email', grant_types: ['authorization_code'], response_types: ['code'],
@@ -37,7 +38,7 @@ export async function createBootstrap(config) {
     return {
       sql: '-- First installation only; no sessions or plaintext passwords.\n' + inserts.join('\n') + '\n',
       credentials: { AUTH_URL: origin.origin, BETTER_AUTH_SECRET: secret, administrator: { username: config.username, password },
-        oidc: { client_id: client.client_id, client_secret: client.client_secret, redirect_uri: client.redirect_uris[0] } },
+        ...(client ? { oidc: { client_id: client.client_id, client_secret: client.client_secret, redirect_uri: client.redirect_uris[0] } } : {}) },
     }
   } finally { database.close() }
 }

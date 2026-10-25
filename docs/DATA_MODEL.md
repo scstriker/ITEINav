@@ -7,6 +7,7 @@
 | 导航 D1 | 导航 Worker | 上游已有 `categories`、`bookmarks`、`settings`；增量加入团队应用属性 |
 | 身份 D1 | 身份 Worker | 新增用户、凭据、会话、签名密钥、OIDC 客户端及授权记录 |
 | R2 | 导航 Worker | 已接入上传图标并通过本地恢复；云端桶尚未创建 |
+| 导航 D1 的 `team_icons` | 导航 Worker | `ICON_STORAGE=d1` 时保存图标 ID、MIME、Base64 正文和创建时间；无需 R2 |
 | KV | 上游导航 Worker | 当前单管理员限流与撤销；新身份不能直接复用旧的单用户假设 |
 
 ## 2. 现有实体
@@ -32,6 +33,8 @@
 ITEINav 版本 1 导出包含分类、应用和源站配置，只有管理员可取。恢复是完整替换，重新校验输入后原子执行；不会覆盖身份库或上游设置。R2 图标引用需要随对象备份一起恢复。NavSphere 适配基于固定参考版本的 `navigationItems`、`subCategories`、`items`、`href`；保留启用状态，外部图标改用本地降级并提示重新上传。
 
 身份 schema 由固定插件版本生成并保存 SQL；在本地 D1 验证后才执行远端迁移。应用回滚不能自动执行破坏性逆迁移。完整恢复要同时保留身份稳定 ID、原加密 secret、导航 D1 和 R2 的 key/正文/Content-Type，操作与演练见 [运维指南](guides/OPERATIONS.md)。
+
+`0002_team_icons.sql` 只增加独立图标表。D1 模式的完整 SQL 备份包含图标正文；目录 JSON 仍不含图标。切换 D1/R2 存储前必须搬迁同名对象，不能只改变配置，否则旧图标引用将失效。
 
 ## 5. 生命周期与敏感数据
 

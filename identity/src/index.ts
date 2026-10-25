@@ -8,10 +8,19 @@ export interface IdentityEnv {
   ASSETS: Fetcher
   AUTH_URL: string
   NAV_URL?: string
+  AUTH_MODE?: 'access' | 'session'
   BETTER_AUTH_SECRET: string
 }
 
 export class IdentityDirectory extends WorkerEntrypoint<IdentityEnv> {
+  async getAccountBySession(cookie: string) {
+    if (this.env.AUTH_MODE !== 'session' || !cookie || cookie.length > 16384) return null
+    const auth = createIdentity({ database: this.env.AUTH_DB, baseURL: this.env.AUTH_URL, secret: this.env.BETTER_AUTH_SECRET })
+    const session = await auth.api.getSession({ headers: new Headers({ cookie }), query: { disableCookieCache: true } })
+    if (!session) return null
+    const account = await this.getAccountByEmail(session.user.email)
+    return account?.id === session.user.id ? account : null
+  }
   async listAccounts(actorId: string) {
     const actor = await this.env.AUTH_DB.prepare('SELECT role, banned FROM user WHERE id = ?').bind(actorId).first<{ role: string; banned: number }>()
     if (!actor || actor.banned || actor.role !== 'admin') throw new Error('Administrator required')
@@ -43,7 +52,9 @@ export default class IdentityWorker extends WorkerEntrypoint<IdentityEnv> {
     let response: Response
     if (url.pathname === '/health') response = Response.json({ status: 'ok', service: 'iteinav-identity' })
     else if (url.pathname === '/navigation') {
-      response = this.env.NAV_URL ? Response.json({ url: `${this.env.NAV_URL}/cdn-cgi/access/logout` }) : Response.json({ url: null })
+      response = this.env.AUTH_MODE === 'session'
+        ? Response.json({ url: `${this.env.AUTH_URL}/sign-in`, login_url: `${this.env.AUTH_URL}/` })
+        : this.env.NAV_URL ? Response.json({ url: `${this.env.NAV_URL}/cdn-cgi/access/logout` }) : Response.json({ url: null })
     }
     else if (url.pathname === '/tokens.css') response = new Response(tokens, { headers: { 'content-type': 'text/css; charset=utf-8' } })
     else if (url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/.well-known/')) {

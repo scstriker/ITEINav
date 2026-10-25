@@ -8,17 +8,22 @@ import { loggedRequest, type RequestContext } from '../../shared/requestLog'
 import { buildColumnUpdateChunks } from '../lib/db/sort'
 import { parseImport } from './import'
 import { fetchIcon, uploadIcon } from './icons'
+import { iconStorage } from './iconStore'
 export interface TeamEnv {
   DB: D1Database
   PUBLIC_ORIGIN: string
   ACCESS_TEAM_DOMAIN: string
   ACCESS_AUD: string
   AUTH_URL?: string
+  AUTH_MODE?: 'access' | 'session'
+  AUTH_SERVICE?: { fetch(request: Request): Promise<Response> }
   ICONS?: R2Bucket
+  ICON_STORAGE?: 'r2' | 'd1'
   ICON_FETCH_HOSTS?: string
   IDENTITY: {
     getAccountByEmail(email: string): Promise<{ id: string; username: string; email: string; role: string; active: boolean } | null>
     listAccounts?(actorId: string): Promise<{ id: string; username: string; active: boolean }[]>
+    getAccountBySession?(cookie: string): Promise<{ id: string; username: string; email: string; role: string; active: boolean } | null>
   }
   ASSETS?: { fetch(request: Request): Promise<Response> }
 }
@@ -27,6 +32,14 @@ function reply(data: unknown, status = 200, code: string | number = 0, msg = '')
   return Response.json({ code, msg, data }, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
 }
 async function authenticate(request: Request, env: TeamEnv, keys?: JWTVerifyGetKey): Promise<TeamAccount> {
+  if (env.AUTH_MODE === 'session') {
+    let account
+    try { account = await env.IDENTITY.getAccountBySession!(request.headers.get('cookie') ?? '') }
+    catch { throw new TeamError(503, 'identity_unavailable', '身份服务暂时不可用') }
+    if (!account) throw new TeamError(401, 'unauthorized', '请登录后访问')
+    if (!account.active || !['admin', 'user'].includes(account.role)) throw new TeamError(403, 'forbidden', '账号未启用或没有访问权限')
+    return { ...account, role: account.role as TeamAccount['role'] }
+  }
   if (!/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(env.ACCESS_TEAM_DOMAIN) || !env.ACCESS_AUD || !env.PUBLIC_ORIGIN) {
     throw new TeamError(503, 'not_configured', '身份配置尚未完成')
   }
@@ -60,16 +73,25 @@ async function routeTeam(request: Request, env: TeamEnv, context: RequestContext
     return result
   }
   try {
+    const path = new URL(request.url).pathname
+    if (env.AUTH_MODE && !['access', 'session'].includes(env.AUTH_MODE)) throw new TeamError(503, 'not_configured', '身份配置尚未完成')
+    if (env.AUTH_MODE === 'session') {
+      if (!env.PUBLIC_ORIGIN || env.AUTH_URL !== env.PUBLIC_ORIGIN || !env.AUTH_SERVICE || !env.IDENTITY.getAccountBySession) throw new TeamError(503, 'not_configured', '身份配置尚未完成')
+      if (new URL(request.url).origin !== env.PUBLIC_ORIGIN) throw new TeamError(421, 'wrong_origin', '请使用正式入口')
+      if (path.startsWith('/api/auth/') || path.startsWith('/.well-known/') ||
+        ['/sign-in', '/sign-in.html', '/sign-in.js', '/sign-in.css', '/admin', '/admin.html', '/admin.js', '/admin.css', '/logout', '/logout.html', '/logout.js', '/consent', '/consent.html', '/consent.js', '/navigation', '/tokens.css', '/itei-logo.png'].includes(path)) {
+        return await env.AUTH_SERVICE.fetch(request)
+      }
+    }
     const account = await authenticate(request, env, keys)
     context.actorId = account.id
-    const path = new URL(request.url).pathname
     const objectId = path.match(/^\/api\/admin\/(?:apps|categories)\/(\d+)$/)?.[1]
     if (objectId && Number.isSafeInteger(Number(objectId))) context.objectId = Number(objectId)
     if (request.method === 'GET' && path === '/api/me') return reply({ id: account.id, username: account.username, role: account.role, identity_url: env.AUTH_URL })
     if (request.method === 'GET' && path === '/api/apps') return reply(visibleCatalog(await readCatalog(env.DB), account, new URL(request.url).searchParams.get('q') ?? ''))
     if (request.method === 'GET' && /^\/api\/icons\/[a-f0-9-]{36}$/.test(path)) {
       if (account.role !== 'admin' && !visibleCatalog(await readCatalog(env.DB), account).apps.some(app => app.icon === path)) return reply(null, 404, 'not_found', '图标不存在')
-      const icon = await env.ICONS?.get(path.split('/').pop()!)
+      const icon = await iconStorage(env)?.get(path.split('/').pop()!)
       if (!icon) return reply(null, 404, 'not_found', '图标不存在')
       return new Response(icon.body, { headers: { 'content-type': icon.httpMetadata?.contentType ?? 'application/octet-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" } })
     }
@@ -85,7 +107,7 @@ async function routeTeam(request: Request, env: TeamEnv, context: RequestContext
         if (request.headers.get('origin') !== env.PUBLIC_ORIGIN) throw new TeamError(403, 'forbidden_origin', '请求来源不符')
         if (request.method === 'POST' && path === '/api/admin/icons') {
           await limitWrites(env.DB, account.id, 'icon', 10)
-          return reply(await uploadIcon(request, env.ICONS))
+          return reply(await uploadIcon(request, iconStorage(env)))
         }
         await limitWrites(env.DB, account.id)
         if (!request.headers.get('content-type')?.startsWith('application/json')) throw new TeamError(415, 'unsupported_type', '需要 JSON 请求')
@@ -96,7 +118,7 @@ async function routeTeam(request: Request, env: TeamEnv, context: RequestContext
         catch { throw new TeamError(422, 'invalid_input', 'JSON 格式错误') }
         if (request.method === 'POST' && path === '/api/admin/icons/fetch') {
           await limitWrites(env.DB, account.id, 'icon', 10)
-          return reply(await fetchIcon(body.url, env.ICON_FETCH_HOSTS ?? '', env.ICONS))
+          return reply(await fetchIcon(body.url, env.ICON_FETCH_HOSTS ?? '', iconStorage(env)))
         }
         if (request.method === 'POST' && path === '/api/admin/import/preview') return reply(parseImport(body.document))
         const expected = integer(body.expected_version)
@@ -174,6 +196,9 @@ async function routeTeam(request: Request, env: TeamEnv, context: RequestContext
     return reply(null, 404, 'not_found', '接口不存在')
   } catch (error) {
     if (error instanceof TeamError) {
+      if (env.AUTH_MODE === 'session' && error.status === 401 && request.method === 'GET' && new URL(request.url).pathname === '/') {
+        return new Response(null, { status: 302, headers: { location: '/sign-in', 'cache-control': 'no-store' } })
+      }
       const response = reply(null, error.status, error.code, error.message)
       if (error.status === 429) response.headers.set('retry-after', '60')
       return response

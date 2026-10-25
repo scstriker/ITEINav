@@ -2,9 +2,32 @@
 
 ## 执行边界
 
-本文供部署维护者使用。执行状态见 [BACKLOG.md](../BACKLOG.md)，本地证据见 [验证记录](../verification/BOOTSTRAP.md)。Cloudflare 激活、真实 Access、Tunnel 和运营商验收暂缓。下面含 `--remote`、`--deploy` 或 `rollback` 的命令是恢复云端工作后的操作说明，目前未执行。
+本文供部署维护者使用。执行状态见 [BACKLOG.md](../BACKLOG.md)，运行证据见 [验证记录](../verification/BOOTSTRAP.md)。按 [ADR-005](../decisions/ADR-005.md)，当前先部署自身会话认证的私有导航；Access、跨应用 SSO、Tunnel 和运营商验收另行恢复。
 
-## 部署配置
+## 自身会话部署
+
+复制下节所列两份模板后，设置以下差异。此模式仅需 Workers、两个 D1 和现有 Cloudflare 域名，无需激活 Access 或 R2。
+
+| 配置 | 值 |
+|---|---|
+| 两个 Worker 的 `AUTH_MODE` | `session` |
+| 导航 `PUBLIC_ORIGIN`、`AUTH_URL` 和身份 `AUTH_URL`、`NAV_URL` | 同一个正式 HTTPS origin，例如 `https://nav.example.com`；实际地址仅写入忽略的本地配置 |
+| 导航 `routes` | 一个与 origin 匹配的自定义域名 |
+| 身份 `routes` | 空数组；只能通过内部 service binding 到达 |
+| 导航 `services` | 保留 `IDENTITY` 的 `IdentityDirectory` 命名入口，新增 `AUTH_SERVICE` 指向同一身份 Worker，后者不设 `entrypoint` |
+| 导航 `ICON_STORAGE`、`r2_buckets` | `d1`、空数组；应用导航迁移 `0002_team_icons.sql` |
+
+保留关闭默认域、预览域和静态资源先经 Worker 的设置。此模式不配置 Access AUD；删除模板中的 Access 占位变量。
+
+首次初始化输入 `identity/bootstrap-input.local.json` 使用 `authMode: "session"`，填写上述 `authURL`、管理员用户名和邮箱，不需要 `teamDomain`。在身份目录运行 `npm run bootstrap -- bootstrap-input.local.json`，生成随机管理员密码与独立 secret，不生成 OIDC 客户端。输出已存在时脚本拒绝覆盖。
+
+空库依次应用导航 `schema.sql`、导航迁移、身份迁移和 `identity/bootstrap.local.sql`。先部署没有公开路由的身份 Worker，通过 Wrangler secret 设置 `BETTER_AUTH_SECRET`，再部署导航。secret 从本地凭据读取，经标准输入传给 Wrangler，不写入命令参数或日志。初始化 SQL 仅执行一次。
+
+上线前运行 `npm run smoke:team:session`，其真实本地 Workers/D1 用例覆盖登录、权限、D1 图标、密码重置、停用与退出。上线后核对 AC-018：匿名首页跳转登录、匿名 API 拒绝、管理员登录和目录操作、默认域关闭。用户首次登录信息只交付到本地忽略文件。
+
+本模式完整导航 D1 SQL 已包含图标，不需要 R2 对象备份。首次上线留存两库 SQL、校验和与部署版本；新增内容后和每次升级前再备份。持续备份频率、异地副本及保留周期作为后续运维项，不把一次导出记为自动备份。更改 `ICON_STORAGE` 前需迁移已有对象。
+
+## 通用配置与 Access 模式
 
 根目录 `npm run deploy` 只部署团队导航。身份部署使用 `npm run deploy -- --identity`。两者均先检查配置和构建，迁移不会随代码发布自动执行。上游 `wrangler.toml`、安装器、KV 和 `db:init:remote` 不用于团队版。
 
@@ -31,9 +54,9 @@ npm run deploy:team:dry-run
 npm run deploy:team:dry-run -- --identity
 ```
 
-检查器验证配置结构、入口、资源绑定和域名形状，不证明账号、AUD、策略或云端资源存在。生产验证仍需真实请求。
+上表的两个独立域名、Access AUD 和 R2 要求仅适用于 `access` 模式；`session` 按上一节覆盖。检查器按选定模式验证配置结构、入口、资源绑定和域名形状，不证明账号、AUD、策略或云端资源存在。生产验证仍需真实请求。
 
-## 首次部署和升级
+## Access 模式首次部署和通用升级
 
 1. 按 [Cloudflare 接入](../../integration/README.md) 恢复预检、身份初始化及 OIDC 配置。确认 Token 有效；不把身份 secret 或客户端密钥写入 `vars`。
 2. 创建两个 D1 和私有 R2 桶，填写本地配置。空导航库先执行 `schema.sql`，再执行团队迁移；已有 CF-Navs 库先备份，仅执行增量迁移。身份库按自身迁移和 bootstrap 初始化。
@@ -110,7 +133,7 @@ npm run recovery:team:rollback
 npx wrangler rollback <上一可用的导航-Version-ID> --config wrangler.team.local.jsonc
 ```
 
-回滚后再次验证登录、成员权限、目录、图标和数据版本，并对比备份清单。Cloudflare 的版本与绑定回滚限制见 [Workers Rollbacks](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)。当前没有已部署版本，此项仍待云端演练。
+回滚后再次验证登录、成员权限、目录、图标和数据版本，并对比备份清单。Cloudflare 的版本与绑定回滚限制见 [Workers Rollbacks](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)。不能将 `session` 配置回滚到仅支持 Access 的历史代码；需使用同模式兼容版本。云端回滚仍待独立演练。
 
 ## 真实上线验收记录
 

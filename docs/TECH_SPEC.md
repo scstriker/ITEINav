@@ -23,13 +23,15 @@
 
 ## 3. 目标架构
 
-浏览器通过 Access 进入导航与业务 API；独立身份 Worker 提供用户名密码及 OIDC。身份登录和 OIDC 端点不能放在依赖自身的 Access 策略后面。内网应用通过各自域名进入 Access 和正式 Tunnel。
+ADR-005 增加当前优先部署的自身会话模式：导航 Worker 将登录页面和 `/api/auth/` 转发到无公开域名的身份 Worker；身份 RPC 验证同域签名 Cookie、数据库会话和账号当前状态。`AUTH_MODE=session` 与 `ICON_STORAGE=d1` 显式启用，原 Access 架构作为后续接入模式保留。
 
-身份 Worker 独占身份 D1；导航 Worker 独占业务 D1，图标正文放入 R2。业务请求先校验 Access JWT 的签名、issuer、audience 和有效期，再查询当前账号状态与角色。不能信任浏览器或未验签的邮箱头。
+后续 Access 模式中，浏览器通过 Access 进入导航与业务 API；独立身份 Worker 提供用户名密码及 OIDC。身份登录和 OIDC 端点不能放在依赖自身的 Access 策略后面。内网应用通过各自域名进入 Access 和正式 Tunnel。
+
+身份 Worker 独占身份 D1；导航 Worker 独占业务 D1。图标支持 R2 或显式选择的 D1 存储。Access 模式的业务请求先校验 JWT 的签名、issuer、audience 和有效期，再查询当前账号状态与角色。两种模式均不能信任浏览器自报的角色或邮箱头。
 
 ## 4. 数据流与状态
 
-用户登录身份服务后，Access 完成 OIDC 授权码交换并颁发入口会话。业务 API 从可信身份映射到稳定用户 ID，过滤可见应用；写入还要求管理员角色。账号停用的即时校验不使用旧的 15 秒管理员缓存。
+自身会话模式中，浏览器持有签名的 HttpOnly Cookie；每次受保护请求都经身份 RPC 读取有效数据库会话与当前账号。Access 模式中，用户登录身份服务后由 Access 完成 OIDC 授权码交换并颁发入口会话。业务 API 将可信身份映射到稳定用户 ID，过滤可见应用；写入还要求管理员角色。账号停用的即时校验不使用旧的 15 秒管理员缓存。
 
 导航点击只发生浏览器跳转。SSE、WebSocket、上传和模型请求进入目标应用。身份会话复用不等于应用已接入身份，也不等于应用具有用户数据隔离。
 
@@ -65,9 +67,11 @@
 
 `npm run preview:team` 启动本机预览。入口仅绑定 loopback，Access JWT 为运行器生成的测试签名，业务、身份、静态资源和 R2 使用真实本地 Workers 运行时。Miniflare 5 的静态资源磁盘名称在多 Worker 间重复，运行器用临时合并目录规避；生产配置保持两个独立目录。
 
-真实域名绑定、Access、Tunnel 和身份数据库尚未配置。用户于 2026-10-23 允许先继续后续开发，AC-003、AC-009 等真实验证保留为上线前置，见 ADR-004。
+当前导航部署范围已按 ADR-005 调整。AC-003、AC-009 等真实 Access/Tunnel 验证用于后续跨应用接入，不再阻塞自身会话导航；正式资源与验证状态见 BACKLOG 和运行记录。
 
 `npm run recovery:team` 导出完整本地 D1 SQL 与 R2 对象后，在另一空运行器恢复并通过 HTTP 验证身份、权限和图标。生产备份、代码回滚及真实验收步骤见 [运维指南](guides/OPERATIONS.md)，当前未执行云端版本回滚。
+
+`npm run smoke:team:session` 使用真实本地 Workers、身份会话和 D1 图标验证直接登录模式。`IdentityDirectory.getAccountBySession` 不缓存角色和停用状态。D1 图标通过 `worker/team/iconStore.ts` 与 R2 共用上传和读取权限，不改变外部图标 URL。
 
 ## 9. 决策与来源
 

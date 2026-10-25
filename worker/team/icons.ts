@@ -1,6 +1,7 @@
 import { readBoundedBody } from '../../shared/boundedBody'
 import { isBlockedFetchHostname } from '../lib/pageMetadata'
 import { TeamError } from './errors'
+import type { IconStorage } from './iconStore'
 
 const maxBytes = 256 * 1024
 function rasterType(bytes: Uint8Array): string | null {
@@ -12,7 +13,7 @@ function rasterType(bytes: Uint8Array): string | null {
   if (starts(0, 0, 1, 0)) return 'image/x-icon'
   return null
 }
-async function storeIcon(bucket: R2Bucket | undefined, stream: ReadableStream<Uint8Array> | null, declared: string | null) {
+async function storeIcon(bucket: IconStorage | undefined, stream: ReadableStream<Uint8Array> | null, declared: string | null) {
   if (!bucket) throw new TeamError(503, 'icons_unavailable', '图标存储尚未配置')
   const bytes = await readBoundedBody(stream, maxBytes)
   if (!bytes) throw new TeamError(413, 'icon_too_large', '图标不能超过 256 KiB')
@@ -23,8 +24,8 @@ async function storeIcon(bucket: R2Bucket | undefined, stream: ReadableStream<Ui
   await bucket.put(id, bytes, { httpMetadata: { contentType: type } })
   return { url: `/api/icons/${id}` }
 }
-export function uploadIcon(request: Request, bucket?: R2Bucket) { return storeIcon(bucket, request.body, request.headers.get('content-type')) }
-export async function fetchIcon(raw: unknown, hosts: string, bucket?: R2Bucket) {
+export function uploadIcon(request: Request, bucket?: IconStorage) { return storeIcon(bucket, request.body, request.headers.get('content-type')) }
+export async function fetchIcon(raw: unknown, hosts: string, bucket?: IconStorage) {
   let url: URL
   try { url = new URL(String(raw)) } catch { throw new TeamError(422, 'invalid_icon_url', '图标地址无效') }
   // Only deployment-maintainer-approved public hosts. No wildcard, ports, credentials or redirects.

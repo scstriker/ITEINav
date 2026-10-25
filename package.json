@@ -34,7 +34,8 @@
     "check:team-deploy": "node scripts/team-deploy.mjs --check",
     "deploy:team:dry-run": "node scripts/team-deploy.mjs --dry-run",
     "recovery:team": "npm run build:team-worker && npm --prefix identity run build && node --experimental-sqlite --experimental-strip-types scripts/team-recovery.mjs",
-    "recovery:team:rollback": "npm run recovery:team -- --rollback"
+    "recovery:team:rollback": "npm run recovery:team -- --rollback",
+    "smoke:team:session": "npm run build:team-worker && npm --prefix identity run build && node --experimental-sqlite --experimental-strip-types scripts/team-session-smoke.mjs"
   },
   "cloudflare": {
     "label": "CF-Navs",
