@@ -1,6 +1,6 @@
 <script lang="ts">
   import IconSearch from '@tabler/icons-svelte/icons/search'
-  import { buildCategoryForest, getCategoryPathMap } from '../../shared/categoryHierarchy'
+  import { buildCategoryForest } from '../../shared/categoryHierarchy'
   import type { VisibleCatalog } from '../../shared/team'
   import AppIcon from './AppIcon.svelte'
   import RadarCover from './RadarCover.svelte'
@@ -10,7 +10,6 @@
   let search = $state(''), radarSearch = $state('')
   let network = $state('all')
   const forest = $derived(buildCategoryForest(catalog.categories))
-  const paths = $derived(getCategoryPathMap(catalog.categories))
   const shown = $derived(catalog.apps.filter(app => {
     const category = catalog.categories.find(item => item.id === app.category_id)
     return (selected === null || app.category_id === selected || category?.parent_id === selected)
@@ -39,7 +38,6 @@
       {/if}
     </div>
     {#if selected === 'radar'}
-      <div class="section-heading"><h2>一、行业雷达</h2><span class="muted">{issues.length} 期</span></div>
       {#if !issues.length}<div class="empty"><h3>{radarSearch ? '没有匹配的周刊' : '暂无周刊'}</h3><p>{radarSearch ? '试试其他年份或周次。' : '新一期发布后将在这里展示。'}</p>{#if radarSearch}<button onclick={() => radarSearch = ''}>清除搜索</button>{/if}</div>{:else}
         <div class="radar-grid">
           {#each issues as issue (issue.id)}
@@ -50,7 +48,6 @@
         </div>
       {/if}
     {:else}
-    <div class="section-heading"><h2>一、{selected === null ? '全部应用' : paths.get(selected)}</h2><span class="muted">{shown.length} 个结果</span></div>
     {#if shown.length === 0}<div class="empty"><IconSearch size={32} /><h3>没有匹配的应用</h3><p>试试其他关键词或分类。</p><button onclick={() => { search = ''; selected = null; network = 'all' }}>重置筛选</button></div>{:else}
       <div class="app-grid">
         {#each shown as app (app.id)}

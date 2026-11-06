@@ -270,6 +270,9 @@ main[tabindex="-1"]:focus { outline:none; }
   grid-template-columns:repeat(3,minmax(0,1fr));
   gap:24px;
 }
+.catalog-content>.app-grid,.catalog-content>.radar-grid {
+  margin-top:24px;
+}
 .app-card {
   display:flex;
   flex-direction:column;
