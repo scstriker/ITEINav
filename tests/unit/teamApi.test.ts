@@ -20,7 +20,7 @@ afterEach(() => { disposals.splice(0).forEach(close => close()); accounts.get('m
 function fixture(seedSQL?: string) {
   const db = createSqliteD1(readFileSync('schema.sql', 'utf8'))
   if (seedSQL) db.sqlite.exec(seedSQL)
-  db.sqlite.exec(readFileSync('migrations/0001_team.sql', 'utf8'))
+  for (const name of ['0001_team', '0002_team_icons', '0003_radar_issues']) db.sqlite.exec(readFileSync(`migrations/${name}.sql`, 'utf8'))
   disposals.push(db.close)
   const env: TeamEnv = {
     DB: db.db, PUBLIC_ORIGIN: origin, ACCESS_TEAM_DOMAIN: 'test.cloudflareaccess.com', ACCESS_AUD: 'team-aud',
@@ -37,6 +37,78 @@ function fixture(seedSQL?: string) {
   return { env, request, db }
 }
 describe('team HTTP boundary', () => {
+  it('manages weekly issues with permissions, validation, sorting, conflict checks and audit records', async () => {
+    const { request, db } = fixture()
+    const issue = { year: 2026, week: 45, url: 'https://news.example.com/45', enabled: true }
+    const create = (value: object, expected_version: number, email?: string) => request('/api/admin/radar-issues', { email, method: 'POST', body: { expected_version, issue: value } })
+    expect((await create(issue, 0, 'member@example.com')).status).toBe(403)
+    expect((await create(issue, 0)).status).toBe(200)
+    expect((await create(issue, 1)).status).toBe(422)
+    for (const change of [{ week: 0 }, { week: 54 }, { year: 999 }, { year: 10000 }, { url: 'javascript:alert(1)' }, { url: 'https://127.0.0.1/45' }]) {
+      expect((await create({ ...issue, ...change }, 1)).status).toBe(422)
+    }
+    expect((await create({ ...issue, year: 2027, week: 1 }, 1)).status).toBe(200)
+    const all = (await (await request('/api/apps', { email: 'member@example.com' })).json()).data.radar_issues
+    expect(all.map((row: { year: number }) => row.year)).toEqual([2027, 2026])
+    expect((await (await request('/api/apps?q=2026年第45周')).json()).data.radar_issues).toEqual([all[1]])
+    const path = `/api/admin/radar-issues/${all[1].id}`
+    const edits = await Promise.all([false, true].map(enabled => request(path, { method: 'PUT', body: { expected_version: 2, issue: { ...issue, enabled } } })))
+    expect(edits.map(response => response.status).sort()).toEqual([200, 409])
+    expect((await request(path, { method: 'PUT', body: { expected_version: 3, issue: { ...issue, enabled: false } } })).status).toBe(200)
+    expect((await (await request('/api/apps', { email: 'member@example.com' })).json()).data.radar_issues).toEqual([all[0]])
+    expect((await (await request('/api/admin/catalog')).json()).data.radar_issues).toHaveLength(2)
+    expect((await request(path, { method: 'DELETE', body: { expected_version: 4 }, email: 'member@example.com' })).status).toBe(403)
+    expect((await request(path, { method: 'DELETE', body: { expected_version: 4 } })).status).toBe(200)
+    expect((await request(path, { method: 'DELETE', body: { expected_version: 5 } })).status).toBe(404)
+    expect(db.sqlite.prepare("SELECT action FROM team_audit ORDER BY version").all()).toEqual([
+      { action: 'radar.create' }, { action: 'radar.create' }, { action: 'radar.update' }, { action: 'radar.update' }, { action: 'radar.delete' },
+    ])
+  })
+  it('preserves issues on legacy imports and atomically restores them with version 2 backups', async () => {
+    const { request, db } = fixture()
+    const created = await request('/api/admin/radar-issues', { method: 'POST', body: { expected_version: 0, issue: { year: 2026, week: 45, url: 'https://news.example.com/45' } } })
+    expect(created.status).toBe(200)
+    const backup = (await (await request('/api/admin/export')).json()).data
+    expect(backup.schema_version).toBe(2)
+    for (const document of [{ format: 'iteinav', schema_version: 1, categories: [], apps: [] }, { format: 'navsphere', schema_version: 1, data: { navigationItems: [] } }]) {
+      const preview = (await (await request('/api/admin/import/preview', { method: 'POST', body: { document } })).json()).data
+      expect(preview.warnings.join(' ')).toContain('保留当前行业雷达周刊')
+      const before = (await (await request('/api/admin/catalog')).json()).data
+      expect((await request('/api/admin/import', { method: 'POST', body: { expected_version: before.version, document: preview.document } })).status).toBe(200)
+      expect((await (await request('/api/admin/catalog')).json()).data.radar_issues).toEqual(backup.radar_issues)
+    }
+    expect((await request('/api/admin/import', { method: 'POST', body: { expected_version: 3, document: { ...backup, radar_issues: [] } } })).status).toBe(200)
+    expect((await (await request('/api/apps')).json()).data.radar_issues).toEqual([])
+    expect((await request('/api/admin/import', { method: 'POST', body: { expected_version: 4, document: backup } })).status).toBe(200)
+    const before = (await (await request('/api/admin/export')).json()).data
+    expect(before.radar_issues).toEqual(backup.radar_issues)
+    const duplicate = { ...backup, radar_issues: [...backup.radar_issues, { ...backup.radar_issues[0], id: 99 }] }
+    expect((await request('/api/admin/import', { method: 'POST', body: { expected_version: 5, document: duplicate } })).status).toBe(422)
+    db.sqlite.exec("CREATE TRIGGER fail_radar_import BEFORE INSERT ON radar_issues BEGIN SELECT RAISE(ABORT, 'injected failure'); END")
+    expect((await request('/api/admin/import', { method: 'POST', body: { expected_version: 5, document: backup } })).status).toBe(503)
+    expect((await (await request('/api/admin/export')).json()).data).toEqual(before)
+  })
+  it('fetches a new app favicon into D1 while preserving overrides and tolerating fetch failures', async () => {
+    const { request, env } = fixture()
+    env.ICON_STORAGE = 'd1'; env.ICON_FETCH_HOSTS = 'app.example.com'
+    const image = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jCJkAAAAASUVORK5CYII=', 'base64'))
+    const network = vi.fn(async () => new Response(image, { headers: { 'content-type': 'image/png' } }))
+    vi.stubGlobal('fetch', network)
+    const category = (await (await request('/api/admin/categories', { method: 'POST', body: { expected_version: 0, category: { title: '工具' } } })).json()).data
+    const app = { category_id: category.id, title: '新应用', url: 'https://app.example.com/path' }
+    expect((await request('/api/admin/apps', { method: 'POST', body: { expected_version: 1, app } })).status).toBe(200)
+    expect(network).toHaveBeenCalledWith('https://app.example.com/favicon.ico', expect.objectContaining({ redirect: 'manual' }))
+    const saved = (await (await request('/api/apps')).json()).data.apps[0]
+    expect(saved.icon).toMatch(/^\/api\/icons\//)
+    expect(new Uint8Array(await (await request(saved.icon, { email: 'member@example.com' })).arrayBuffer())).toEqual(image)
+    expect((await request('/api/admin/apps', { method: 'POST', body: { expected_version: 2, app: { ...app, icon: saved.icon } } })).status).toBe(200)
+    expect(network).toHaveBeenCalledTimes(1)
+    network.mockImplementation(async () => { throw new Error('offline') })
+    expect((await request('/api/admin/apps', { method: 'POST', body: { expected_version: 3, app } })).status).toBe(200)
+    expect((await request('/api/admin/apps', { method: 'POST', body: { expected_version: 4, app: { ...app, url: 'https://untrusted.example.com' } } })).status).toBe(200)
+    expect(network).toHaveBeenCalledTimes(2)
+    expect((await (await request('/api/apps')).json()).data.apps.slice(2).every((row: { icon: string }) => !row.icon)).toBe(true)
+  })
   it('returns a fresh request ID and logs only bounded operational metadata on success and rejection', async () => {
     const { request } = fixture()
     const output = vi.spyOn(console, 'info').mockImplementation(() => {})
@@ -189,14 +261,14 @@ describe('team HTTP boundary', () => {
     expect(normalized.document.categories).toHaveLength(2)
     expect(normalized.document.apps.map((row: { enabled: boolean }) => row.enabled)).toEqual([true, false])
     expect(normalized.warnings).toContain('外部图标未导入，请重新上传受控图标')
-    expect((await (await request('/api/admin/catalog')).json()).data).toEqual({ version: 0, categories: [], apps: [] })
+    expect((await (await request('/api/admin/catalog')).json()).data).toEqual({ version: 0, categories: [], apps: [], radar_issues: [] })
     const malformed = structuredClone(normalized.document)
     malformed.apps.push({ ...malformed.apps[0], id: 3, url: 'javascript:alert(1)' })
     expect((await request('/api/admin/import', { method: 'POST', body: { expected_version: 0, document: malformed } })).status).toBe(422)
     expect((await (await request('/api/admin/catalog')).json()).data.version).toBe(0)
     expect((await request('/api/admin/import', { method: 'POST', body: { expected_version: 0, document: normalized.document } })).status).toBe(200)
     const exported = (await (await request('/api/admin/export')).json()).data
-    expect(exported).toMatchObject({ format: 'iteinav', schema_version: 1, version: 1 })
+    expect(exported).toMatchObject({ format: 'iteinav', schema_version: 2, version: 1 })
     const app = exported.apps[0]
     expect((await request(`/api/admin/apps/${app.id}`, { method: 'DELETE', body: { expected_version: 1 } })).status).toBe(200)
     expect((await request('/api/admin/import', { method: 'POST', body: { expected_version: 2, document: exported } })).status).toBe(200)

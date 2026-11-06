@@ -6,7 +6,7 @@ const { origin, worker, dispose } = runtime
 let client = 10
 const cookies = response => response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ')
 async function call(path, cookie = '', body, options = {}) {
-  return worker.fetch(origin + path, { method: body === undefined ? 'GET' : 'POST', headers: { origin, cookie, 'content-type': 'application/json', 'cf-connecting-ip': '192.0.2.1', ...options.headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), redirect: 'manual' })
+  return worker.fetch(origin + path, { method: options.method ?? (body === undefined ? 'GET' : 'POST'), headers: { origin, cookie, 'content-type': 'application/json', 'cf-connecting-ip': '192.0.2.1', ...options.headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), redirect: 'manual' })
 }
 async function login(username, password = runtime.password) {
   return call('/api/auth/sign-in/username', '', { username, password }, { headers: { 'cf-connecting-ip': `192.0.2.${client++}` } })
@@ -44,6 +44,16 @@ try {
   assert.deepEqual(Buffer.from(await image.arrayBuffer()), png)
   assert.equal((await call(icon)).status, 401)
   assert.equal((await value(await call('/api/apps', member))).apps.length, 1)
+  const issue = { year: 2026, week: 45, url: 'https://news.example.com/45', enabled: true }
+  assert.equal((await call('/api/admin/radar-issues', member, { expected_version: app.version, issue })).status, 403)
+  const edition = await value(await call('/api/admin/radar-issues', admin, { expected_version: app.version, issue }))
+  assert.equal((await value(await call('/api/apps', member))).radar_issues[0].week, 45)
+  const hidden = await value(await call(`/api/admin/radar-issues/${edition.id}`, admin, { expected_version: edition.version, issue: { ...issue, enabled: false } }, { method: 'PUT' }))
+  assert.equal((await value(await call('/api/apps', member))).radar_issues.length, 0)
+  const backup = await value(await call('/api/admin/export', admin))
+  assert.equal(backup.schema_version, 2)
+  assert.equal(backup.radar_issues[0].enabled, false)
+  assert.equal((await call(`/api/admin/radar-issues/${edition.id}`, admin, { expected_version: hidden.version }, { method: 'DELETE' })).status, 200)
   const newPassword = runtime.password + '-reset'
   assert.equal((await call('/api/auth/admin/set-user-password', admin, { userId: runtime.user.id, newPassword })).status, 200)
   assert.equal((await call('/api/auth/admin/revoke-user-sessions', admin, { userId: runtime.user.id })).status, 200)
@@ -57,5 +67,5 @@ try {
   assert.equal((await call('/api/auth/sign-out', admin, {})).status, 200)
   assert.equal((await call('/api/admin/catalog', admin)).status, 401)
   assert.equal((await call('/api/apps')).headers.get('cache-control'), 'no-store')
-  console.log('PASS: direct-session username login, roles, CSRF/host checks, D1 icons, password reset, revocation, ban and logout; no Access fixture used for authorization.')
+  console.log('PASS: direct-session username login, roles, CSRF/host checks, D1 icons, weekly editions and v2 backup, password reset, revocation, ban and logout; no Access fixture used for authorization.')
 } finally { await dispose() }

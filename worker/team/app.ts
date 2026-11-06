@@ -2,8 +2,8 @@ import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose'
 import type { TeamAccount } from '../../shared/team'
 import { readBoundedBody } from '../../shared/boundedBody'
 import { invalid, TeamError } from './errors'
-import { appInput, categoryInput, integer, object, validateRelations } from './validation'
-import { commit as commitCatalog, insertApp, insertCategory, limitWrites, readCatalog, updateApp, updateCategory, visibleCatalog } from './store'
+import { appInput, categoryInput, integer, object, radarInput, validateIssues, validateRelations } from './validation'
+import { commit as commitCatalog, insertApp, insertCategory, insertIssue, limitWrites, readCatalog, updateApp, updateCategory, updateIssue, visibleCatalog } from './store'
 import { loggedRequest, type RequestContext } from '../../shared/requestLog'
 import { buildColumnUpdateChunks } from '../lib/db/sort'
 import { parseImport } from './import'
@@ -85,7 +85,7 @@ async function routeTeam(request: Request, env: TeamEnv, context: RequestContext
     }
     const account = await authenticate(request, env, keys)
     context.actorId = account.id
-    const objectId = path.match(/^\/api\/admin\/(?:apps|categories)\/(\d+)$/)?.[1]
+    const objectId = path.match(/^\/api\/admin\/(?:apps|categories|radar-issues)\/(\d+)$/)?.[1]
     if (objectId && Number.isSafeInteger(Number(objectId))) context.objectId = Number(objectId)
     if (request.method === 'GET' && path === '/api/me') return reply({ id: account.id, username: account.username, role: account.role, identity_url: env.AUTH_URL })
     if (request.method === 'GET' && path === '/api/apps') return reply(visibleCatalog(await readCatalog(env.DB), account, new URL(request.url).searchParams.get('q') ?? ''))
@@ -102,7 +102,7 @@ async function routeTeam(request: Request, env: TeamEnv, context: RequestContext
         return reply(await env.IDENTITY.listAccounts(account.id))
       }
       if (request.method === 'GET' && path === '/api/admin/catalog') return reply(await readCatalog(env.DB))
-      if (request.method === 'GET' && path === '/api/admin/export') return reply({ format: 'iteinav', schema_version: 1, ...await readCatalog(env.DB) })
+      if (request.method === 'GET' && path === '/api/admin/export') return reply({ format: 'iteinav', schema_version: 2, ...await readCatalog(env.DB) })
       if (request.method !== 'GET') {
         if (request.headers.get('origin') !== env.PUBLIC_ORIGIN) throw new TeamError(403, 'forbidden_origin', '请求来源不符')
         if (request.method === 'POST' && path === '/api/admin/icons') {
@@ -129,6 +129,7 @@ async function routeTeam(request: Request, env: TeamEnv, context: RequestContext
           return reply(await commit(env.DB, expected, account, 'catalog.import', [
             env.DB.prepare('DELETE FROM bookmarks'), env.DB.prepare('DELETE FROM categories'),
             ...document.categories.map(row => insertCategory(env.DB, row, true)), ...document.apps.map(row => insertApp(env.DB, row, true)),
+            ...(document.schema_version === 2 ? [env.DB.prepare('DELETE FROM radar_issues'), ...document.radar_issues.map(row => insertIssue(env.DB, row, true))] : []),
           ]))
         }
         if (request.method === 'POST' && path === '/api/admin/categories') {
@@ -139,7 +140,27 @@ async function routeTeam(request: Request, env: TeamEnv, context: RequestContext
         if (request.method === 'POST' && path === '/api/admin/apps') {
           const app = appInput(body.app)
           validateRelations(catalog.categories, [...catalog.apps, { ...app, id: -1 }])
+          if (!app.icon && (env.ICON_FETCH_HOSTS ?? '').split(',').some(host => host.trim().toLowerCase() === new URL(app.url).hostname)) {
+            try {
+              await limitWrites(env.DB, account.id, 'icon', 10)
+              app.icon = (await fetchIcon(new URL('/favicon.ico', app.url).href, env.ICON_FETCH_HOSTS ?? '', iconStorage(env))).url
+            } catch { /* An unavailable favicon must never prevent creating the application. */ }
+          }
           return reply(await commit(env.DB, expected, account, 'app.create', [insertApp(env.DB, app)]))
+        }
+        if (request.method === 'POST' && path === '/api/admin/radar-issues') {
+          const issue = radarInput(body.issue)
+          validateIssues([...catalog.radar_issues, { ...issue, id: -1 }])
+          return reply(await commit(env.DB, expected, account, 'radar.create', [insertIssue(env.DB, issue)]))
+        }
+        const radarMatch = path.match(/^\/api\/admin\/radar-issues\/(\d+)$/)
+        if (radarMatch && ['PUT', 'DELETE'].includes(request.method)) {
+          const id = integer(Number(radarMatch[1]), 1)
+          if (!catalog.radar_issues.some(row => row.id === id)) throw new TeamError(404, 'not_found', '周刊不存在')
+          if (request.method === 'DELETE') return reply(await commit(env.DB, expected, account, 'radar.delete', [env.DB.prepare('DELETE FROM radar_issues WHERE id=?').bind(id)]))
+          const issue = radarInput(body.issue, id)
+          validateIssues(catalog.radar_issues.map(row => row.id === id ? issue : row))
+          return reply(await commit(env.DB, expected, account, 'radar.update', [updateIssue(env.DB, issue)]))
         }
         const match = path.match(/^\/api\/admin\/(apps|categories)\/(\d+)$/)
         if (match && ['PUT', 'DELETE'].includes(request.method)) {

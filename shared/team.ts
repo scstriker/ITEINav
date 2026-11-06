@@ -8,6 +8,8 @@ export interface TeamApp {
   allowed_user_ids: string[]; auth_mode: 'oidc' | 'proxy' | 'separate'; source_url: string; deployment_notes: string; icon: string
 }
 export type VisibleApp = Omit<TeamApp, 'access' | 'allowed_user_ids' | 'source_url' | 'deployment_notes'>
-export interface TeamCatalog { version: number; categories: TeamCategory[]; apps: TeamApp[] }
-export interface VisibleCatalog { version: number; categories: TeamCategory[]; apps: VisibleApp[] }
-export interface TeamBackup extends TeamCatalog { format: 'iteinav'; schema_version: 1 }
+export interface RadarIssue { id: number; year: number; week: number; url: string; enabled: boolean }
+export interface TeamCatalog { version: number; categories: TeamCategory[]; apps: TeamApp[]; radar_issues: RadarIssue[] }
+export interface VisibleCatalog { version: number; categories: TeamCategory[]; apps: VisibleApp[]; radar_issues: RadarIssue[] }
+// A normalized version 1 import carries an empty radar list but must preserve existing issues.
+export interface TeamBackup extends TeamCatalog { format: 'iteinav'; schema_version: 1 | 2 }

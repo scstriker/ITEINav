@@ -26,6 +26,15 @@ for (const [title, description, category_id, network_type, auth_mode, tags] of [
   ['产品使用指南', '查阅工具说明与常见问题。', categories[2], 'external', 'separate', ['帮助']],
 ]) { const saved = await seed('/api/admin/apps', { expected_version: version, app: { title, description, category_id, network_type, auth_mode, tags, url: `https://app${version}.example.com` } }); version = saved.version }
 
+for (const [year, week] of [[2026, 43], [2026, 44], [2026, 45], [2027, 1]]) {
+  const saved = await seed('/api/admin/radar-issues', { expected_version: version, issue: { year, week, url: `https://news.example.com/${year}/${week}` } })
+  version = saved.version
+}
+for (let i = 1; i <= 6; i++) {
+  const saved = await seed('/api/admin/apps', { expected_version: version, app: { title: `工作应用 ${i}`, category_id: categories[0], url: `https://tool${i}.example.com` } })
+  version = saved.version
+}
+
 function server(kind, port) {
   return createServer(async (incoming, outgoing) => {
     try {

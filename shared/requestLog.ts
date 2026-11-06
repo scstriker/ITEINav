@@ -2,7 +2,7 @@ export interface RequestContext { requestId: string; actorId?: string; objectId?
 
 const routes = new Set([
   '/', '/logout', '/health', '/navigation', '/api/me', '/api/apps',
-  ...['catalog', 'export', 'members', 'apps', 'categories', 'reorder', 'import', 'import/preview', 'icons', 'icons/fetch'].map(path => `/api/admin/${path}`),
+  ...['catalog', 'export', 'members', 'apps', 'categories', 'radar-issues', 'reorder', 'import', 'import/preview', 'icons', 'icons/fetch'].map(path => `/api/admin/${path}`),
   ...['sign-in/username', 'get-session', 'sign-out', 'jwks', '.well-known/openid-configuration',
     'oauth2/authorize', 'oauth2/token', 'oauth2/userinfo', 'oauth2/end-session',
     'admin/create-user', 'admin/list-users', 'admin/set-role', 'admin/ban-user', 'admin/unban-user',
@@ -10,7 +10,7 @@ const routes = new Set([
 ])
 function routeName(path: string) {
   if (routes.has(path)) return path
-  if (/^\/api\/admin\/(apps|categories)\/\d+$/.test(path)) return path.replace(/\d+$/, ':id')
+  if (/^\/api\/admin\/(apps|categories|radar-issues)\/\d+$/.test(path)) return path.replace(/\d+$/, ':id')
   if (/^\/api\/icons\/[a-f0-9-]{36}$/.test(path)) return '/api/icons/:id'
   if (path.startsWith('/assets/')) return '/assets/:file'
   if (/^\/(sign-in|admin|logout)(\.html|\.js|\.css)?$/.test(path) || ['/tokens.css', '/itei-logo.png'].includes(path)) return 'identity-assets'

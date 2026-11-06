@@ -61,7 +61,7 @@ ADR-005 增加当前优先部署的自身会话模式：导航 Worker 将登录�
 
 团队入口已接入 `src/team/` 的 Svelte 页面，使用 `vite.team.config.ts` 构建到 `dist-team/`。导航和后台复用上游分类树、Sortable action 与排序队列；不加载旧安装器、自定义脚本、Service Worker 或私有快照。`npm run build` 同时构建上游回归资产与团队资产。`npm run deploy` 使用经检查的团队本地配置，`--identity` 选择身份 Worker；旧上游部署工具仅保留作参考。
 
-前端直接引入 ITEI tokens、本地 Logo 和 Tabler Svelte 图标。分类、搜索、内外网筛选、身份方式、管理表单、拖拽、指定成员与导入预览均已接入。私有数据只在内存保存，主题偏好可保存在 localStorage。图标正文由 R2 提供，读取时校验应用可见范围；抓取只允许部署维护者配置的可信公网域名。
+前端直接引入 ITEI tokens、本地 Logo 和 Tabler Svelte 图标。分类、搜索、内外网筛选、管理表单、拖拽、指定成员与导入预览均已接入。私有数据只在内存保存，主题偏好可保存在 localStorage。图标正文按配置由 D1 或 R2 提供，读取时校验应用可见范围；抓取只允许部署维护者配置的可信公网域名。
 
 身份服务增加同源成员管理页，以及再次检查管理员身份的 `IdentityDirectory.listAccounts` RPC。密码重置页面连续调用密码更新和会话撤销；第二步失败会明确提示重试。
 
@@ -73,7 +73,15 @@ ADR-005 增加当前优先部署的自身会话模式：导航 Worker 将登录�
 
 `npm run smoke:team:session` 使用真实本地 Workers、身份会话和 D1 图标验证直接登录模式。`IdentityDirectory.getAccountBySession` 不缓存角色和停用状态。D1 图标通过 `worker/team/iconStore.ts` 与 R2 共用上传和读取权限，不改变外部图标 URL。
 
-## 9. 决策与来源
+## 9. 导航与行业雷达
+
+应用导航保留分类树与搜索，只显示 favicon 和名称。网格在桌面、窄屏均为三列；介绍区与入口元数据展示已移除，数据库和后台资料继续保留。新建应用未指定图标时，服务端只向 `ICON_FETCH_HOSTS` 允许的域名请求 `/favicon.ico`；失败不阻止保存，成员浏览时不请求外部图标站。
+
+行业雷达是左侧固定栏目，使用独立 `radar_issues` 表。`shared/radar.ts` 统一期号格式、搜索及倒序规则；`RadarCover.svelte` 为列表和管理预览提供相同的竖版封面，每期只替换年份、周次。封面不依赖 PDF、截图或图片生成服务。周刊链接通过管理接口维护，不将真实发布地址写入迁移。
+
+周刊与应用共用目录版本、管理权限、审计和写入事务。版本 2 导入同时替换分类、应用和周刊；版本 1 与 NavSphere 预览保留旧版本标识，提交时保留现有周刊。代码回滚保留新增表，旧代码仍可读取原有应用数据。
+
+## 10. 决策与来源
 
 - [ADR-001](decisions/ADR-001.md)：CF-Navs 二开与技术栈例外。
 - [ADR-002](decisions/ADR-002.md)：NavSphere 交互复用边界。

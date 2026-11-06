@@ -1,5 +1,5 @@
-import type { TeamApp, TeamBackup, TeamCategory } from '../../shared/team'
-import { appInput, categoryInput, integer, object, validateRelations } from './validation'
+import type { RadarIssue, TeamApp, TeamBackup, TeamCategory } from '../../shared/team'
+import { appInput, categoryInput, integer, object, radarInput, validateIssues, validateRelations } from './validation'
 import { invalid } from './errors'
 
 function list(value: unknown, max: number): unknown[] {
@@ -8,13 +8,15 @@ function list(value: unknown, max: number): unknown[] {
 }
 export function parseImport(value: unknown): { document: TeamBackup; warnings: string[] } {
   const input = object(value)
-  if (input.schema_version !== 1) invalid('不支持该导入版本')
+  if (input.schema_version !== 1 && !(input.format === 'iteinav' && input.schema_version === 2)) invalid('不支持该导入版本')
   let categories: TeamCategory[] = []
   let apps: TeamApp[] = []
+  let radar_issues: RadarIssue[] = []
   const warnings: string[] = []
   if (input.format === 'iteinav') {
     categories = list(input.categories, 200).map(value => { const row = object(value); return categoryInput(row, integer(row.id, 1)) })
     apps = list(input.apps, 1000).map(value => { const row = object(value); return appInput(row, integer(row.id, 1)) })
+    if (input.schema_version === 2) radar_issues = list(input.radar_issues, 2000).map(value => { const row = object(value); return radarInput(row, integer(row.id, 1)) })
   } else if (input.format === 'navsphere') {
     const ids = new Set<string>()
     let omittedIcons = false
@@ -44,5 +46,8 @@ export function parseImport(value: unknown): { document: TeamBackup; warnings: s
     warnings.push('导入应用默认需要独立登录，请逐项确认身份接入方式和访问范围')
   } else invalid('未知导入格式')
   validateRelations(categories, apps)
-  return { document: { format: 'iteinav', schema_version: 1, version: 0, categories, apps }, warnings }
+  validateIssues(radar_issues)
+  if (input.schema_version === 1) warnings.push('旧格式只替换分类和应用，保留当前行业雷达周刊')
+  else warnings.push('版本 2 备份将同时替换分类、应用和行业雷达周刊')
+  return { document: { format: 'iteinav', schema_version: input.schema_version, version: 0, categories, apps, radar_issues }, warnings }
 }

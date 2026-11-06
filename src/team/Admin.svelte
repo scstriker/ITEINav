@@ -5,20 +5,23 @@
   import IconArrowUp from '@tabler/icons-svelte/icons/arrow-up'
   import IconArrowDown from '@tabler/icons-svelte/icons/arrow-down'
   import IconDownload from '@tabler/icons-svelte/icons/download'
-  import type { TeamApp, TeamCategory, TeamCatalog, TeamBackup } from '../../shared/team'
+  import type { TeamApp, TeamCategory, TeamCatalog, TeamBackup, RadarIssue } from '../../shared/team'
   import { getCategoryPathMap } from '../../shared/categoryHierarchy'
   import { sortableList, type SortTransfer } from '../lib/sortableList'
   import { createOptimisticSortState, runOptimisticSort } from '../lib/appSortQueue'
   import { api, ApiError, errorMessage } from './api'
   import AppIcon from './AppIcon.svelte'
-  let catalog = $state<TeamCatalog>({ version: 0, categories: [], apps: [] })
+  import RadarCover from './RadarCover.svelte'
+  import { issueLabel, newestIssues } from '../../shared/radar'
+  let catalog = $state<TeamCatalog>({ version: 0, categories: [], apps: [], radar_issues: [] })
   let members = $state<{ id: string; username: string; active: boolean }[]>([])
   let ready = $state(false), busy = $state(false), conflict = $state(false)
   let message = $state(''), error = $state('')
-  let section = $state<'apps' | 'categories' | 'backup'>('apps')
+  let section = $state<'apps' | 'categories' | 'radar' | 'backup'>('apps')
   let appDraft = $state<TeamApp | null>(null), categoryDraft = $state<TeamCategory | null>(null)
+  let issueDraft = $state<RadarIssue | null>(null)
   let tags = $state(''), iconURL = $state('')
-  let pendingDelete = $state<{ kind: 'apps' | 'categories'; id: number; title: string } | null>(null)
+  let pendingDelete = $state<{ kind: 'apps' | 'categories' | 'radar-issues'; id: number; title: string } | null>(null)
   let importFormat = $state('iteinav'), importFile = $state<File | null>(null)
   let preview = $state<{ document: TeamBackup; warnings: string[] } | null>(null)
   let sortEpoch = $state(0)
@@ -30,7 +33,7 @@
     busy = true; error = ''; message = ''
     try {
       const fresh = await api<TeamCatalog>('/api/admin/catalog')
-      catalog = fresh; ready = true; conflict = false; appDraft = null; categoryDraft = null; preview = null
+      catalog = fresh; ready = true; conflict = false; appDraft = null; categoryDraft = null; issueDraft = null; preview = null
     } catch (cause) { fail(cause) }
     finally { busy = false }
   }
@@ -49,7 +52,7 @@
     finally { busy = false }
   }
   function editApp(app?: TeamApp) {
-    categoryDraft = null
+    categoryDraft = null; issueDraft = null
     appDraft = app ? structuredClone($state.snapshot(app)) : {
       id: 0, category_id: catalog.categories[0]?.id ?? 0, title: '', url: '', description: '', tags: [], sort: catalog.apps.length,
       network_type: 'external', enabled: true, access: 'all', allowed_user_ids: [], auth_mode: 'separate', source_url: '', deployment_notes: '', icon: '',
@@ -57,7 +60,7 @@
     tags = appDraft.tags.join(', '); iconURL = ''; error = ''; message = ''
   }
   function editCategory(category?: TeamCategory) {
-    appDraft = null
+    appDraft = null; issueDraft = null
     categoryDraft = category ? { ...category } : { id: 0, title: '', parent_id: null, enabled: true, access: 'all', sort: catalog.categories.length }
     error = ''; message = ''
   }
@@ -70,6 +73,16 @@
     event.preventDefault(); if (!categoryDraft) return
     const category = { ...categoryDraft }
     await mutate(`/api/admin/categories${category.id ? `/${category.id}` : ''}`, { category }, category.id ? 'PUT' : 'POST')
+  }
+  function editIssue(issue?: RadarIssue) {
+    appDraft = null; categoryDraft = null
+    issueDraft = issue ? { ...issue } : { id: 0, year: new Date().getFullYear(), week: 1, url: '', enabled: true }
+    error = ''; message = ''
+  }
+  async function saveIssue(event: SubmitEvent) {
+    event.preventDefault(); if (!issueDraft) return
+    const issue = { ...issueDraft }
+    await mutate(`/api/admin/radar-issues${issue.id ? `/${issue.id}` : ''}`, { issue }, issue.id ? 'PUT' : 'POST')
   }
   async function reorder(next: TeamCatalog) {
     if (locked) return
@@ -144,11 +157,12 @@
   }
   onMount(() => { void load(); void api<typeof members>('/api/admin/members').then(value => members = value).catch(fail) })
 </script>
-<section class="intro"><div><p class="eyebrow">ITEINav / 管理工作台</p><h1>应用与分类</h1><p class="muted">维护团队入口与访问范围。</p></div><span class="version">数据版本 {catalog.version}</span></section>
+<section class="intro"><div><p class="eyebrow">ITEINav / 管理工作台</p><h1>内容管理</h1><p class="muted">维护应用、分类与行业雷达周刊。</p></div><span class="version">数据版本 {catalog.version}</span></section>
 <nav class="tabs" aria-label="管理功能">
-  <button class:active={section === 'apps'} onclick={() => { section = 'apps'; categoryDraft = null }}>应用管理</button>
-  <button class:active={section === 'categories'} onclick={() => { section = 'categories'; appDraft = null }}>分类管理</button>
-  <button class:active={section === 'backup'} onclick={() => { section = 'backup'; appDraft = null; categoryDraft = null }}>导入与备份</button>
+  <button class:active={section === 'apps'} onclick={() => { section = 'apps'; categoryDraft = null; issueDraft = null }}>应用管理</button>
+  <button class:active={section === 'categories'} onclick={() => { section = 'categories'; appDraft = null; issueDraft = null }}>分类管理</button>
+  <button class:active={section === 'radar'} onclick={() => { section = 'radar'; appDraft = null; categoryDraft = null }}>行业雷达</button>
+  <button class:active={section === 'backup'} onclick={() => { section = 'backup'; appDraft = null; categoryDraft = null; issueDraft = null }}>导入与备份</button>
 </nav>
 {#if error}<p class="notice error" role="alert">{error}</p>{/if}
 {#if message}<p class="notice" role="status">{message}</p>{/if}
@@ -169,7 +183,8 @@
         <label class="wide">标签<input bind:value={tags} placeholder="用逗号分隔，如：科研, 协作" /></label>
         <label>源站地址（仅管理员可见）<input type="url" bind:value={appDraft.source_url} maxlength="2048" /></label>
         <label>部署备注（仅管理员可见）<input bind:value={appDraft.deployment_notes} maxlength="4000" /></label>
-        <div class="wide icon-editor"><AppIcon src={appDraft.icon} /><label>上传图标<input type="file" accept="image/png,image/jpeg,image/webp,image/x-icon" onchange={event => { const file = event.currentTarget.files?.[0]; if (file) void saveIcon(file) }} /></label><button type="button" onclick={() => { if (appDraft) appDraft.icon = '' }}>使用默认图标</button></div>
+        <div class="wide icon-editor"><AppIcon src={appDraft.icon} name={appDraft.title} /><label>上传图标<input type="file" accept="image/png,image/jpeg,image/webp,image/x-icon" onchange={event => { const file = event.currentTarget.files?.[0]; if (file) void saveIcon(file) }} /></label><button type="button" onclick={() => { if (appDraft) appDraft.icon = '' }}>使用名称首字</button></div>
+        <p class="wide muted">新建应用未指定图标时，将尝试获取网站 favicon；获取失败时使用名称首字。</p>
         <div class="wide inline-form"><label>抓取 HTTPS 图标<input type="url" bind:value={iconURL} placeholder="https://public.example.com/icon.png" /></label><button type="button" disabled={!iconURL} onclick={() => saveIcon()}>抓取图标</button></div>
         <label class="check wide"><input type="checkbox" bind:checked={appDraft.enabled} />启用应用</label>
       </fieldset>
@@ -185,6 +200,35 @@
         <label class="check"><input type="checkbox" bind:checked={categoryDraft.enabled} />启用分类</label>
       </fieldset><div class="form-actions"><button class="primary" disabled={locked}>保存分类</button></div>
     </form>
+  {:else if issueDraft}
+    <form class="editor" onsubmit={saveIssue}>
+      <div class="section-heading"><h2>一、{issueDraft.id ? '编辑周刊' : '新建周刊'}</h2><button type="button" disabled={busy} onclick={() => issueDraft = null}>取消编辑</button></div>
+      <div class="radar-editor">
+        <fieldset disabled={locked} class="form-grid">
+          <label>年份<input type="number" bind:value={issueDraft.year} required min="1000" max="9999" step="1" /></label>
+          <label>周次<input type="number" bind:value={issueDraft.week} required min="1" max="53" step="1" /></label>
+          <label class="wide">周刊网页地址<input type="url" bind:value={issueDraft.url} required maxlength="2048" placeholder="https://news.example.com/weekly/45" /></label>
+          <p class="wide muted">填写刊物标注的年份和周次；读者点击封面后直接打开网页。</p>
+          <label class="check wide"><input type="checkbox" bind:checked={issueDraft.enabled} />启用周刊</label>
+        </fieldset>
+        <div class="radar-preview"><p class="muted">封面预览</p><RadarCover year={issueDraft.year} week={issueDraft.week} /></div>
+      </div>
+      <div class="form-actions"><button class="primary" disabled={locked} type="submit">保存周刊</button></div>
+    </form>
+  {:else if section === 'radar'}
+    <div class="section-heading"><h2>一、行业雷达周刊</h2><button class="primary" disabled={locked} onclick={() => editIssue()}><IconPlus size={18} />新建周刊</button></div>
+    {#if !catalog.radar_issues.length}<div class="empty"><h3>暂无周刊</h3><p>填写年份、周次和网页地址，即可发布。</p></div>{/if}
+    {#each newestIssues(catalog.radar_issues) as issue (issue.id)}
+      <div class="radar-admin-row">
+        <RadarCover year={issue.year} week={issue.week} />
+        <div class="row-title"><strong>{issueLabel(issue)}</strong><span class="muted">{issue.enabled ? '已启用' : '已停用'}</span><a href={issue.url} target="_blank" rel="noopener noreferrer">打开网页</a></div>
+        <div class="row-actions">
+          <button disabled={locked} aria-label={'编辑' + issueLabel(issue)} onclick={() => editIssue(issue)}>编辑</button>
+          <button disabled={locked} aria-label={(issue.enabled ? '停用' : '启用') + issueLabel(issue)} onclick={() => mutate(`/api/admin/radar-issues/${issue.id}`, { issue: { ...issue, enabled: !issue.enabled } }, 'PUT', issue.enabled ? '已停用' : '已启用')}>{issue.enabled ? '停用' : '启用'}</button>
+          <button disabled={locked} aria-label={'删除' + issueLabel(issue)} onclick={() => pendingDelete = { kind: 'radar-issues', id: issue.id, title: issueLabel(issue) }}>删除</button>
+        </div>
+      </div>
+    {/each}
   {:else if section === 'apps'}
     <div class="section-heading"><div><h2>一、应用列表</h2><p class="muted">拖动手柄调整顺序或移入其他分类，也可编辑所属分类。</p></div><button class="primary" disabled={locked || !catalog.categories.length} onclick={() => editApp()}><IconPlus size={18} />新建应用</button></div>
     {#if !catalog.categories.length}<div class="empty"><h3>先创建一个分类</h3><p>分类用于组织应用，也能统一限制可见范围。</p><button onclick={() => { section = 'categories'; editCategory() }}>新建分类</button></div>{/if}
@@ -193,7 +237,7 @@
         <div class="app-rows" data-sort-category-id={category.id} use:sortableList={{ enabled: !locked, onSort: ids => sortApps(category.id, ids), group: 'team-apps', handle: '[data-drag-handle]', onTransfer: transfer }}>
           {#each catalog.apps.filter(row => row.category_id === category.id) as app (app.id)}
             <div class="admin-row" data-sortable-item data-sort-id={app.id}>
-              <button class="icon-button" disabled={locked} data-drag-handle aria-label={'拖动' + app.title}><IconGripVertical size={20} /></button><AppIcon src={app.icon} />
+              <button class="icon-button" disabled={locked} data-drag-handle aria-label={'拖动' + app.title}><IconGripVertical size={20} /></button><AppIcon src={app.icon} name={app.title} />
               <div class="row-title"><strong>{app.title}</strong><span class="muted">{app.enabled ? '已启用' : '已停用'} · {app.access === 'all' ? '全部成员' : app.access === 'admin' ? '仅管理员' : '指定成员'}</span></div>
               <div class="row-actions"><button class="icon-button" disabled={locked} aria-label={'上移' + app.title} onclick={() => shift('apps', app.id, -1)}><IconArrowUp size={18} /></button><button class="icon-button" disabled={locked} aria-label={'下移' + app.title} onclick={() => shift('apps', app.id, 1)}><IconArrowDown size={18} /></button><button disabled={locked} aria-label={'编辑' + app.title} onclick={() => editApp(app)}>编辑</button><button disabled={locked} aria-label={'删除' + app.title} onclick={() => pendingDelete = { kind: 'apps', id: app.id, title: app.title }}>删除</button></div>
             </div>
@@ -210,9 +254,9 @@
       </div>{/each}
     </div>{/key}
   {:else}
-    <div class="backup-grid"><section class="editor"><h2>一、导出备份</h2><p>保存分类、应用和访问范围。图标文件需随 R2 单独备份。</p><button onclick={exportData}><IconDownload size={18} />导出 JSON</button></section>
-      <form class="editor" onsubmit={inspectImport}><h2>二、导入数据</h2><p>导入会替换当前分类和应用。请先导出备份。</p><label>文件格式<select bind:value={importFormat} onchange={() => preview = null}><option value="iteinav">ITEINav 备份</option><option value="navsphere">NavSphere JSON</option></select></label><label>选择 JSON 文件<input type="file" accept="application/json,.json" onchange={event => { importFile = event.currentTarget.files?.[0] ?? null; preview = null }} /></label><button disabled={locked || !importFile}>校验并预览</button></form></div>
-    {#if preview}<section class="editor"><h2>三、导入预览</h2><p>{preview.document.categories.length} 个分类，{preview.document.apps.length} 个应用；当前版本 {catalog.version}。</p>{#each preview.warnings as warning}<p class="notice">{warning}</p>{/each}<ul>{#each preview.document.categories as category}<li>{category.title}</li>{/each}</ul><p>确认后将整体替换当前目录。</p><button class="danger" disabled={locked} onclick={() => mutate('/api/admin/import', { document: preview!.document }, 'POST', '导入完成')}>确认替换目录</button></section>{/if}
+    <div class="backup-grid"><section class="editor"><h2>一、导出备份</h2><p>保存分类、应用、访问范围和行业雷达周刊。图标随导航数据库（D1）备份；使用 R2 的部署需另存图标文件。</p><button onclick={exportData}><IconDownload size={18} />导出 JSON</button></section>
+      <form class="editor" onsubmit={inspectImport}><h2>二、导入数据</h2><p>版本 2 备份还会替换行业雷达周刊；旧格式保留现有周刊。请先导出备份。</p><label>文件格式<select bind:value={importFormat} onchange={() => preview = null}><option value="iteinav">ITEINav 备份</option><option value="navsphere">NavSphere JSON</option></select></label><label>选择 JSON 文件<input type="file" accept="application/json,.json" onchange={event => { importFile = event.currentTarget.files?.[0] ?? null; preview = null }} /></label><button disabled={locked || !importFile}>校验并预览</button></form></div>
+    {#if preview}<section class="editor"><h2>三、导入预览</h2><p>{preview.document.categories.length} 个分类，{preview.document.apps.length} 个应用，{preview.document.schema_version === 2 ? preview.document.radar_issues.length + ' 期周刊' : '现有周刊保留'}；当前版本 {catalog.version}。</p>{#each preview.warnings as warning}<p class="notice">{warning}</p>{/each}<ul>{#each preview.document.categories as category}<li>{category.title}</li>{/each}</ul><p>确认后将整体替换当前目录。</p><button class="danger" disabled={locked} onclick={() => mutate('/api/admin/import', { document: preview!.document }, 'POST', '导入完成')}>确认替换目录</button></section>{/if}
   {/if}
 {/if}
 {#if pendingDelete}<dialog class="confirm-panel" aria-labelledby="delete-title" use:openDialog oncancel={() => pendingDelete = null}><h2 id="delete-title">删除“{pendingDelete.title}”？</h2><p>删除后可通过之前的备份恢复。</p><div class="form-actions"><button disabled={busy} onclick={() => pendingDelete = null}>取消</button><button class="danger" disabled={locked} onclick={async () => { const item = pendingDelete!; pendingDelete = null; await mutate(`/api/admin/${item.kind}/${item.id}`, {}, 'DELETE', '已删除') }}>确认删除</button></div></dialog>{/if}

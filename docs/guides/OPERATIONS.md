@@ -70,7 +70,7 @@ npx wrangler d1 execute DB --remote --config wrangler.team.local.jsonc --file sc
 npx wrangler d1 migrations apply DB --remote --config wrangler.team.local.jsonc
 ```
 
-升级已有团队库只执行待应用的迁移，不重新执行初始 schema 或 bootstrap。发布命令不运行迁移：
+升级已有团队库先备份，再执行待应用的迁移，不重新执行初始 schema 或 bootstrap。周刊版本需要 `0003_radar_issues.sql`，必须先迁移再发布导航 Worker。迁移仅新增表，回退兼容的旧导航代码时保留周刊数据。样刊由管理员填写年份、周次和网页地址；真实地址不写入仓库。发布命令不运行迁移：
 
 ```powershell
 npm run deploy -- --identity
@@ -89,7 +89,7 @@ npm run deploy
 
 ## 备份和隔离恢复
 
-备份集至少包含导航 D1 SQL、身份 D1 SQL、R2 对象及 Content-Type、对应代码/迁移版本。管理员 JSON 导出仅覆盖目录，不含身份、审计、设置和图标正文。
+备份集至少包含导航 D1 SQL、身份 D1 SQL、R2 对象及 Content-Type、对应代码/迁移版本。管理员 JSON 版本 2 导出覆盖分类、应用和行业雷达周刊，不含身份、审计、设置和图标正文。旧格式导入保留现有周刊；版本 2 中的周刊列表会整体替换。
 
 在维护窗口暂停目录和账号管理写入，先导出两个数据库，再复制全部图标并校验。图标 key 不变，已有对象不会被应用覆盖；备份期间不要手工删除对象。两库导出不是跨库事务，需记录开始与结束时间。身份登录会产生会话记录，灾难恢复后应撤销旧会话并重新登录。
 

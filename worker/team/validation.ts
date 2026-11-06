@@ -1,4 +1,4 @@
-import type { TeamApp, TeamCategory } from '../../shared/team'
+import type { RadarIssue, TeamApp, TeamCategory } from '../../shared/team'
 import { validateCategoryHierarchy } from '../../shared/categoryHierarchy'
 import { isAllowedBookmarkUrl } from '../../shared/urlPolicy'
 import { invalid } from './errors'
@@ -77,4 +77,15 @@ export function validateRelations(categories: TeamCategory[], apps: TeamApp[]) {
   if (error) invalid(error)
   const ids = new Set(categories.map(row => row.id))
   if (new Set(apps.map(row => row.id)).size !== apps.length || apps.some(row => !ids.has(row.category_id))) invalid('应用 ID 重复或分类不存在')
+}
+export function radarInput(value: unknown, id = 0): RadarIssue {
+  const row = object(value)
+  const year = integer(row.year, 1000), week = integer(row.week, 1)
+  if (year > 9999 || week > 53) invalid('年份须为四位数字，周次须为 1–53')
+  return { id, year, week, url: entryURL(row.url), enabled: boolean(row.enabled, true) }
+}
+export function validateIssues(issues: RadarIssue[]) {
+  if (issues.length > 2000) invalid('最多支持 2000 期周刊')
+  if (new Set(issues.map(row => row.id)).size !== issues.length) invalid('周刊 ID 重复')
+  if (new Set(issues.map(row => `${row.year}-${row.week}`)).size !== issues.length) invalid('同一年、同一周只能有一期周刊')
 }
