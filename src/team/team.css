@@ -137,6 +137,8 @@ p {
   margin:auto;
   min-height:calc(100vh - 120px);
 }
+/* The welcome returns focus to the content, not to a bordered control. */
+main[tabindex="-1"]:focus { outline:none; }
 .top-nav {
   display:flex;
   gap:24px;
@@ -313,6 +315,24 @@ p {
   padding:2px;
   background:#fff;
 }
+.app-icon-wrap { position:relative; display:inline-flex; }
+.network-badge {
+  position:absolute;
+  left:-5px;
+  bottom:-4px;
+  display:grid;
+  place-items:center;
+  width:20px;
+  height:20px;
+  border:1px solid var(--border-strong);
+  border-radius:2px;
+  background:var(--surface);
+  color:var(--ink-muted);
+  font-size:12px;
+  line-height:1;
+  font-weight:700;
+}
+.network-badge.internal { background:var(--brand-navy); color:var(--on-brand); border-color:var(--brand-navy); }
 .category-panel .radar-nav { border-top:1px solid var(--border); }
 .search-field { min-width:0; }
 .search-field svg { flex-shrink:0; }

@@ -54,8 +54,8 @@
     {#if shown.length === 0}<div class="empty"><IconSearch size={32} /><h3>没有匹配的应用</h3><p>试试其他关键词或分类。</p><button onclick={() => { search = ''; selected = null; network = 'all' }}>重置筛选</button></div>{:else}
       <div class="app-grid">
         {#each shown as app (app.id)}
-          <a class="app-card" href={app.url} target="_blank" rel="noopener noreferrer" title={app.title} aria-label={app.title}>
-            <AppIcon src={app.icon} name={app.title} /><h3>{app.title}</h3>
+          <a class="app-card" href={app.url} target="_blank" rel="noopener noreferrer" title={`${app.title} · ${app.network_type === 'internal' ? '内网应用' : '外网应用'}`} aria-label={`${app.title}，${app.network_type === 'internal' ? '内网应用' : '外网应用'}`}>
+            <span class="app-icon-wrap"><AppIcon src={app.icon} name={app.title} /><span class="network-badge" class:internal={app.network_type === 'internal'} aria-hidden="true">{app.network_type === 'internal' ? '内' : '外'}</span></span><h3>{app.title}</h3>
           </a>
         {/each}
       </div>
