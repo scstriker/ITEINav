@@ -97,6 +97,22 @@ try {
   assert.equal((await login('new_member', secondPersonalPassword)).status, 200)
   assert.equal((await call(finish, '', recoveryBody)).status, 400)
   assert.equal(mails.length, 2, 'Recovery for an unverified member must not send mail')
+  const legacy = { name: 'Existing member', username: 'existing_member', email: 'existing@example.org' }
+  const legacyPassword = 'existing-personal-password'
+  assert.equal((await call('/api/auth/admin/create-user', admin, { name: legacy.name, email: legacy.email,
+    password: legacyPassword, role: 'user', data: { username: legacy.username } })).status, 200)
+  const oldLegacySession = await login(legacy.username, legacyPassword)
+  assert.equal(oldLegacySession.status, 200)
+  const eligible = await call(provision, admin, { preview: false, members: [legacy] })
+  assert.deepEqual((await eligible.json()).members, [{ username: legacy.username, status: 'existing' }])
+  assert.equal((await call('/api/me', cookies(oldLegacySession))).status, 200, 'Roster approval alone preserves the existing login')
+  assert.equal(mails.length, 2, 'Roster approval does not send mail')
+  const legacyRecovery = await call(recovery, '', { email: legacy.email })
+  assert.equal(legacyRecovery.status, 200)
+  const legacyCode = await mailCode(2, legacy.email)
+  assert.equal((await call(finish, '', { purpose: 'recovery', ...(await legacyRecovery.json()), code: legacyCode, newPassword: secondPersonalPassword })).status, 200)
+  assert.equal((await call('/api/me', cookies(oldLegacySession))).status, 401)
+  assert.equal((await login(legacy.username, secondPersonalPassword)).status, 200)
   assert.equal((await call('/api/admin/categories', admin, { expected_version: 0, category: { title: '不应保存' } }, { headers: { origin: 'https://other.example.com' } })).status, 403)
   const category = await value(await call('/api/admin/categories', admin, { expected_version: 0, category: { title: '团队工具' } }))
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jCJkAAAAASUVORK5CYII=', 'base64')

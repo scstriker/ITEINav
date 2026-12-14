@@ -17,6 +17,8 @@ const MINUTE = 60_000
 const CODE_LIFETIME = 10 * MINUTE
 const CODE_ATTEMPTS = 5
 const encoder = new TextEncoder()
+const recoverableEmail = `(u.emailVerified = 1 OR u.role = 'user' AND EXISTS
+  (SELECT 1 FROM member_recovery_allowed r WHERE r.user_id = u.id AND r.email = u.email))`
 
 export const mailConfigured = (env: MemberMailEnv) => Boolean(env.RESEND_API_KEY && env.RESEND_FROM)
 export const activationConfigured = (env: MemberMailEnv) => mailConfigured(env) && Boolean(env.MEMBER_INITIAL_PASSWORD)
@@ -113,7 +115,7 @@ export async function startRecovery(request: Request, env: MemberMailEnv, body: 
   if (!await takeRate(env, 'recovery-ip', ipOf(request), 20) || !await takeRate(env, 'recovery-email', email, 1)) return mailError('TRY_LATER', 429)
   const challenge = crypto.randomUUID()
   defer(env.AUTH_DB.prepare(`SELECT u.id, u.email FROM "user" u WHERE u.email = ? COLLATE NOCASE
-    AND u.emailVerified = 1 AND COALESCE(u.banned, 0) = 0
+    AND ${recoverableEmail} AND COALESCE(u.banned, 0) = 0
     AND NOT EXISTS (SELECT 1 FROM member_pending p WHERE p.user_id = u.id)
     AND EXISTS (SELECT 1 FROM "account" a WHERE a.userId = u.id AND a.providerId = 'credential')`).bind(email).first<MailUser>()
     .then(user => user ? issueChallenge(env, 'recovery', user, challenge) : undefined))
@@ -146,7 +148,7 @@ export async function finishMemberMail(request: Request, env: MemberMailEnv, bod
       WHERE c.id = ? AND c.purpose = ? AND c.digest = ? AND c.expires_at > ? AND c.completed_by IS NULL
       AND EXISTS (SELECT 1 FROM "user" u WHERE u.id=c.user_id AND u.email=c.email AND COALESCE(u.banned,0)=0
         AND (c.purpose='activation' AND EXISTS (SELECT 1 FROM member_pending p WHERE p.user_id=u.id)
-          OR c.purpose='recovery' AND u.emailVerified=1 AND NOT EXISTS (SELECT 1 FROM member_pending p WHERE p.user_id=u.id)
+          OR c.purpose='recovery' AND ${recoverableEmail} AND NOT EXISTS (SELECT 1 FROM member_pending p WHERE p.user_id=u.id)
             AND EXISTS (SELECT 1 FROM "account" a WHERE a.userId=u.id AND a.providerId='credential')))`)
       .bind(claimed, challenge, purpose, expected, Date.now()),
     db.prepare(`UPDATE "account" SET password = ?, updatedAt = ? WHERE providerId = 'credential' AND userId IN (${claimedUser})`)
@@ -158,6 +160,7 @@ export async function finishMemberMail(request: Request, env: MemberMailEnv, bod
       .bind(crypto.randomUUID(), hashed, now, now, claimed),
     db.prepare(`UPDATE "user" SET emailVerified = 1, updatedAt = ? WHERE id IN (${claimedUser})`).bind(now, claimed),
     db.prepare(`DELETE FROM "session" WHERE userId IN (${claimedUser})`).bind(claimed),
+    db.prepare(`DELETE FROM member_recovery_allowed WHERE user_id IN (${claimedUser})`).bind(claimed),
     db.prepare(`DELETE FROM member_pending WHERE user_id IN (${claimedUser})`).bind(claimed),
     db.prepare('DELETE FROM member_mail_challenge WHERE completed_by = ?').bind(claimed),
   ])

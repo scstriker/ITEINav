@@ -41,7 +41,18 @@ export async function provisionMembers(db: D1Database, members: MemberInput[], p
   })
   if (preview || results.some(row => row.status === 'conflict')) return results
   const candidates = JSON.stringify(members.flatMap((member, index) => results[index].status === 'new' ? [{ ...member, id: crypto.randomUUID() }] : []))
-  if (candidates === '[]') return results
+  const existing = members.filter((_, index) => results[index].status === 'existing')
+  // Roster approval only enables mail proof for the exact current address of a matched member.
+  const allowRecovery = existing.length ? db.prepare(`INSERT INTO member_recovery_allowed (user_id, email)
+    SELECT u.id, u.email FROM json_each(?) i JOIN "user" u ON u.username=json_extract(i.value,'$.username') COLLATE NOCASE
+      AND u.email=json_extract(i.value,'$.email') COLLATE NOCASE
+    WHERE u.role='user' AND COALESCE(u.banned,0)=0 AND u.emailVerified=0
+      AND NOT EXISTS (SELECT 1 FROM member_pending p WHERE p.user_id=u.id)
+    ON CONFLICT(user_id) DO UPDATE SET email=excluded.email`).bind(JSON.stringify(existing)) : null
+  if (candidates === '[]') {
+    if (allowRecovery) await allowRecovery.run()
+    return results
+  }
   const now = new Date().toISOString()
   // Keep every new user and its activation gate in one D1 transaction. The write rechecks the preview against current data.
   const [inserted] = await db.batch<{ username: string }>([
@@ -53,6 +64,7 @@ export async function provisionMembers(db: D1Database, members: MemberInput[], p
       RETURNING username`).bind(candidates, now),
     db.prepare(`INSERT INTO member_pending (user_id) SELECT u.id FROM "user" u
       JOIN json_each(?) i ON json_extract(i.value,'$.id') = u.id`).bind(candidates),
+    ...(allowRecovery ? [allowRecovery] : []),
   ])
   const created = new Set(inserted.results.map(row => row.username))
   return results.map(row => row.status !== 'new' ? row : { ...row, status: created.has(row.username) ? 'created' : 'conflict' })
