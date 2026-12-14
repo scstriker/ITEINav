@@ -69,3 +69,11 @@ JSON 管理接口要求管理员 Cookie 和同源请求，响应遵循 Better Au
 公开注册、邮箱登录、动态客户端注册和通用 JWT `/token` 端点均关闭。OAuth 默认要求 PKCE；bootstrap 仅对 Cloudflare 的机密客户端关闭 PKCE，仍要求客户端密钥、精确回调和单次授权码。Cookie 缓存关闭，身份会话最长 8 小时。应用不能只看邮箱头，也不能只看旧 JWT 中的角色。
 
 `migrations/0001_identity.sql` 是初始迁移。`npm run schema` 仅用于尚未应用的初始模式生成；上线后必须新增迁移，不能覆盖已应用的文件。签名私钥在身份 D1 中加密保存，备份恢复同时需要相应的 `BETTER_AUTH_SECRET`。
+
+## 批量开户与邮箱找回
+
+由身份 Worker 发起事务邮件。配置已验证 Resend 发信地址 `RESEND_FROM`，并给身份 Worker 写入 `RESEND_API_KEY` 与本批的 `MEMBER_INITIAL_PASSWORD` secret。发布身份 Worker 前先应用身份库增量迁移。部署及投递验证顺序见 [运维指南](../docs/guides/OPERATIONS.md#批量成员上线)。
+
+名单是 JSON 数组，条目包含 `name`、`username`、`email`。在身份目录执行 `npm run provision:members -- members.local.json` 可校验本地名单。传入正式 origin 后预检已有账号，再加 `--apply` 创建待激活账号。这两种远端操作从进程环境读取 `ITEINAV_ADMIN_USERNAME` 和 `ITEINAV_ADMIN_PASSWORD`。名单、初始口令和管理员凭据保存在忽略的本地文件或进程环境中。
+
+待激活成员使用正常登录入口的用户名和初始口令，按提示查收预先登记邮箱的验证码。设置个人密码后重新登录。已验证邮箱可从登录页的“忘记密码？”申请验证码。个人密码须为 15 至 128 位，邮件验证码有效期为 10 分钟。开户时不发邮件。

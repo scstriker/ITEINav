@@ -31,7 +31,8 @@ const runtimeOptions = { workers: [
     outboundService: request => request.url === 'https://test.cloudflareaccess.com/cdn-cgi/access/certs' ? Response.json({ keys: [key] }) : new Response('Unexpected request', { status: 502 }) },
   { name: 'identity', modulesRoot: identityDir, modules: [{ type: 'ESModule', path: identityDir + 'index.js' },
     ...readdirSync(identityDir).filter(file => file.endsWith('.css')).map(file => ({ type: 'Text', path: identityDir + file }))],
-    compatibilityDate: '2026-09-11', compatibilityFlags: ['nodejs_compat'], bindings: { AUTH_URL: authOrigin, NAV_URL: origin, BETTER_AUTH_SECRET: secret, ...(options.session ? { AUTH_MODE: 'session' } : {}) },
+    compatibilityDate: '2026-09-11', compatibilityFlags: ['nodejs_compat'], bindings: { AUTH_URL: authOrigin, NAV_URL: origin, BETTER_AUTH_SECRET: secret, ...(options.session ? { AUTH_MODE: 'session' } : {}), ...options.identityBindings },
+    outboundService: options.identityOutbound,
     d1Databases: { AUTH_DB: 'team-identity-smoke' }, assets: { directory: assetDir, binding: 'ASSETS', run_worker_first: true, routerConfig: { has_user_worker: true } } },
 ] }
 const mf = new Miniflare(convertV4MiniflareOptions(runtimeOptions))
@@ -54,7 +55,9 @@ try {
     for (const sql of readFileSync(path('../migrations/') + file, 'utf8').replace(/^--.*$/gm, '').split(';').map(s => s.trim()).filter(Boolean)) await db.prepare(sql).run()
   }
   const authDB = await mf.getD1Database('AUTH_DB', 'identity')
-  for (const sql of readFileSync(path('../identity/migrations/0001_identity.sql'), 'utf8').replace(/^--.*$/gm, '').split(';').map(s => s.trim()).filter(Boolean)) await authDB.prepare(sql).run()
+  for (const name of readdirSync(path('../identity/migrations/')).filter(file => file.endsWith('.sql')).sort()) {
+    for (const sql of readFileSync(path('../identity/migrations/') + name, 'utf8').replace(/^--.*$/gm, '').split(';').map(s => s.trim()).filter(Boolean)) await authDB.prepare(sql).run()
+  }
   const auth = createIdentity({ database: authDB, baseURL: authOrigin, secret })
   await auth.api.createUser({ body: { name: 'Administrator', email: 'admin@example.com', password, role: 'admin', data: { username: 'administrator' } } })
   user = (await auth.api.createUser({ body: { name: 'Member', email: 'member@example.com', password, data: { username: 'member' } } })).user

@@ -8,6 +8,7 @@
     "type-check": "tsc --noEmit -p tsconfig.json",
     "schema": "node --experimental-strip-types scripts/generate-schema.mjs",
     "bootstrap": "node --experimental-strip-types scripts/bootstrap.mjs",
+    "provision:members": "node --experimental-strip-types scripts/provision-members.mjs",
     "smoke": "npm run build && node --experimental-strip-types scripts/smoke.mjs",
     "dev": "wrangler dev --config wrangler.jsonc",
     "build": "wrangler deploy --dry-run --config wrangler.jsonc --outdir dist"

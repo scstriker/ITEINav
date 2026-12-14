@@ -42,8 +42,11 @@ const sockets = []
 let reader
 try {
   const db = await mf.getD1Database('AUTH_DB', 'iteinav-identity')
-  const sql = readFileSync(path('../../identity/migrations/0001_identity.sql'), 'utf8')
-  for (const statement of sql.replace(/^--.*$/gm, '').split(';').map(value => value.trim()).filter(Boolean)) await db.prepare(statement).run()
+  const directory = new URL('../../identity/migrations/', import.meta.url)
+  for (const name of readdirSync(directory).filter(file => file.endsWith('.sql')).sort()) {
+    const sql = readFileSync(new URL(name, directory), 'utf8')
+    for (const statement of sql.replace(/^--.*$/gm, '').split(';').map(value => value.trim()).filter(Boolean)) await db.prepare(statement).run()
+  }
   const auth = createIdentity({ database: db, baseURL: origin, secret })
   await auth.api.createUser({ body: { name: 'Administrator', email: 'admin@example.com', password, role: 'admin', data: { username: 'administrator' } } })
   const { user } = await auth.api.createUser({ body: { name: 'Member', email: 'member@example.com', password, data: { username: 'member', emailVerified: true } } })

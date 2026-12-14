@@ -36,8 +36,11 @@ const send = (path, body, cookie = '') => dispatch(origin + '/api/auth' + path, 
 
 try {
   const db = await mf.getD1Database('AUTH_DB')
-  const sql = readFileSync(new URL('../migrations/0001_identity.sql', import.meta.url), 'utf8')
-  for (const statement of sql.replace(/^--.*$/gm, '').split(';').map(value => value.trim()).filter(Boolean)) await db.prepare(statement).run()
+  const directory = new URL('../migrations/', import.meta.url)
+  for (const name of readdirSync(directory).filter(file => file.endsWith('.sql')).sort()) {
+    const sql = readFileSync(new URL(name, directory), 'utf8')
+    for (const statement of sql.replace(/^--.*$/gm, '').split(';').map(value => value.trim()).filter(Boolean)) await db.prepare(statement).run()
+  }
   const provision = createIdentity({ database: db, baseURL: origin, secret })
   const { user } = await provision.api.createUser({ body: { name: 'Smoke administrator', email: 'smoke@example.com', password, role: 'admin', data: { username: 'smokeadmin', emailVerified: true } } })
   const discovery = await dispatch(origin + '/api/auth/.well-known/openid-configuration')

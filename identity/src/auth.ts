@@ -6,6 +6,7 @@ export interface IdentityOptions {
   database: BetterAuthOptions['database']
   baseURL: string
   secret: string
+  canCreateSession?: (userId: string) => Promise<boolean>
 }
 
 export function identityConfig(options: IdentityOptions) {
@@ -16,6 +17,9 @@ export function identityConfig(options: IdentityOptions) {
     trustedOrigins: [new URL(options.baseURL).origin],
     advanced: { disableOriginCheck: false, ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] } },
     session: { cookieCache: { enabled: false }, expiresIn: 8 * 60 * 60 },
+    databaseHooks: options.canCreateSession ? { session: { create: { before: async session =>
+      (await options.canCreateSession!(session.userId)) ? undefined : false,
+    } } } : undefined,
     rateLimit: {
       enabled: true, storage: 'database', window: 60, max: 100,
       customRules: { '/sign-in/username': { window: 60, max: 5 }, '/admin/*': { window: 60, max: 30 } },

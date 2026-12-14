@@ -27,6 +27,13 @@
 
 本模式完整导航 D1 SQL 已包含图标，不需要 R2 对象备份。首次上线留存两库 SQL、校验和与部署版本；新增内容后和每次升级前再备份。持续备份频率、异地副本及保留周期作为后续运维项，不把一次导出记为自动备份。更改 `ICON_STORAGE` 前需迁移已有对象。
 
+## 批量成员上线
+
+1. 用有效的 `CLOUDFLARE_API_TOKEN` 运行 `wrangler whoami`。令牌需授权目标账号的身份 Worker 和身份 D1。通过 CLI 管理发信 DNS 时，还需要发信域所在 DNS 区域的相应权限。
+2. 通过 Resend 已有管理密钥列出或添加发信子域，按 Resend 返回的记录配置和验证 DNS。使用该子域专用的发信密钥，向两种收件域各做一次受控投递验证。将发信地址写入身份 Worker 忽略的 `wrangler.local.jsonc` 的 `vars.RESEND_FROM`，通过 Wrangler secret 写入 `RESEND_API_KEY` 和 `MEMBER_INITIAL_PASSWORD`。
+3. 备份身份 D1 后，用 `npx wrangler d1 migrations apply AUTH_DB --remote --config identity/wrangler.local.jsonc` 执行增量迁移，再用 `npm run deploy -- --identity` 发布。通过正式入口验证管理员可登录、试验成员能激活和找回，且改密会撤销旧会话。
+4. 按[身份服务说明](../../identity/README.md#批量开户与邮箱找回)预检名单，确认没有冲突后使用 `--apply`。汇总实际新建和已存在的账号数。
+
 ## 通用配置与 Access 模式
 
 根目录 `npm run deploy` 只部署团队导航。身份部署使用 `npm run deploy -- --identity`。两者均先检查配置和构建，迁移不会随代码发布自动执行。上游 `wrangler.toml`、安装器、KV 和 `db:init:remote` 不用于团队版。

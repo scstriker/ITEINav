@@ -6,7 +6,8 @@ const routes = new Set([
   ...['sign-in/username', 'get-session', 'sign-out', 'jwks', '.well-known/openid-configuration',
     'oauth2/authorize', 'oauth2/token', 'oauth2/userinfo', 'oauth2/end-session',
     'admin/create-user', 'admin/list-users', 'admin/set-role', 'admin/ban-user', 'admin/unban-user',
-    'admin/set-user-password', 'admin/revoke-user-sessions'].map(path => `/api/auth/${path}`),
+    'admin/set-user-password', 'admin/revoke-user-sessions', 'iteinav/recovery', 'iteinav/complete',
+    'iteinav/provision-members'].map(path => `/api/auth/${path}`),
 ])
 function routeName(path: string) {
   if (routes.has(path)) return path
