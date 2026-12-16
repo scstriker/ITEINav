@@ -39,12 +39,13 @@ test('AC-001: an administrator creates a member who signs in by username', async
   const adminLogin = await post(auth, '/sign-in/username', { username: 'administrator', password: 'Test-Admin-Password-123!' })
   expect(adminLogin.status).toBe(200)
   const adminCookie = cookie(adminLogin)
-  const created = await post(auth, '/admin/create-user', {
-    name: 'Member', email: 'member@example.com', password: 'Test-Member-Password-123!',
-    role: 'user', data: { username: 'member' },
-  }, adminCookie)
+  const body = { name: 'Member', email: 'member@example.com', role: 'user', data: { username: 'member' } }
+  const weak = await post(auth, '/admin/create-user', { ...body, password: 'lettersOnly' }, adminCookie)
+  expect(weak.status).toBe(400)
+  expect(await weak.json()).toMatchObject({ code: 'INVALID_PASSWORD' })
+  const created = await post(auth, '/admin/create-user', { ...body, password: 'Member12' }, adminCookie)
   expect(created.status).toBe(200)
-  const login = await post(auth, '/sign-in/username', { username: 'member', password: 'Test-Member-Password-123!' })
+  const login = await post(auth, '/sign-in/username', { username: 'member', password: 'Member12' })
   expect(login.status).toBe(200)
   expect(await login.json()).toMatchObject({ user: { username: 'member', role: 'user' } })
   const denied = await post(auth, '/admin/create-user', { name: 'Intruder', email: 'other@example.com', role: 'admin' }, cookie(login))
@@ -92,8 +93,11 @@ test('AC-001: only admins can reset passwords or promote a member', async () => 
   const administrator = await post(auth, '/sign-in/username', { username: 'administrator', password: 'Test-Admin-Password-123!' })
   const member = await post(auth, '/sign-in/username', { username: 'member', password: 'Test-Member-Password-123!' })
   expect((await post(auth, '/admin/set-role', { userId: user.id, role: 'admin' }, cookie(member))).status).toBe(403)
-  const body = { userId: user.id, newPassword: 'Test-New-Password-456!' }
+  const body = { userId: user.id, newPassword: 'Renew456' }
   expect((await post(auth, '/admin/set-user-password', body, cookie(member))).status).toBe(403)
+  const weak = await post(auth, '/admin/set-user-password', { ...body, newPassword: '12345678' }, cookie(administrator))
+  expect(weak.status).toBe(400)
+  expect(await weak.json()).toMatchObject({ code: 'INVALID_PASSWORD' })
   expect((await post(auth, '/admin/set-user-password', body, cookie(administrator))).status).toBe(200)
   expect((await post(auth, '/sign-in/username', { username: 'member', password: 'Test-Member-Password-123!' })).status).toBe(401)
   expect((await post(auth, '/sign-in/username', { username: 'member', password: body.newPassword })).status).toBe(200)

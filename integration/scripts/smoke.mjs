@@ -15,7 +15,7 @@ const modules = directory => [
 const assets = directory => ({ directory: path(directory), binding: 'ASSETS', run_worker_first: true, routerConfig: { has_user_worker: true } })
 const origin = 'http://localhost:8789'
 const secret = randomBytes(48).toString('base64url')
-const password = randomBytes(24).toString('base64url')
+const password = `A1${randomBytes(24).toString('base64url')}`
 const pair = await generateKeyPair('RS256')
 const publicKey = { ...await exportJWK(pair.publicKey), kid: 'local-access-fixture', alg: 'RS256' }
 const mf = new Miniflare(convertV4MiniflareOptions({ workers: [

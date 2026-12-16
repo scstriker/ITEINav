@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createTeamRuntime } from './team-runtime.mjs'
 
-const initialPassword = 'test-only-initial'
+const initialPassword = 'TestInitial123'
 const mails = []
 const runtime = await createTeamRuntime(undefined, undefined, {
   session: true, d1Icons: true,
@@ -76,10 +76,14 @@ try {
   const code = await mailCode(0, email)
   assert.equal((await call('/api/apps', cookies(activation))).status, 401)
   assert.equal((await login('new_member', initialPassword)).status, 429, 'A second browser cannot enter or repeatedly trigger an activation')
-  const firstPersonalPassword = 'first-personal-password'
+  const firstPersonalPassword = 'Member12'
   const activationBody = { purpose: 'activation', challenge, code, newPassword: firstPersonalPassword }
   assert.equal((await call(finish, '', { ...activationBody, code: code === '00000000' ? '00000001' : '00000000' })).status, 400)
-  assert.equal((await call(finish, '', { ...activationBody, newPassword: 'short' })).status, 400)
+  for (const newPassword of ['Short1a', 'abcdefgh', '12345678', initialPassword]) {
+    const invalid = await call(finish, '', { ...activationBody, newPassword })
+    assert.equal(invalid.status, 400)
+    assert.equal((await invalid.json()).code, 'INVALID_PASSWORD')
+  }
   const completions = await Promise.all([call(finish, '', activationBody), call(finish, '', activationBody)])
   assert.deepEqual(completions.map(response => response.status).sort(), [200, 400], 'Only one activation can consume the code')
   assert.equal((await login('new_member', initialPassword)).status, 401)
@@ -88,7 +92,7 @@ try {
   assert.equal((await value(await call('/api/me', cookies(active)))).role, 'user')
   const forgot = await call(recovery, '', { email })
   assert.equal(forgot.status, 200)
-  const secondPersonalPassword = 'second-personal-password'
+  const secondPersonalPassword = 'Reset123'
   const recoveryBody = { purpose: 'recovery', ...(await forgot.json()), code: await mailCode(1, email), newPassword: secondPersonalPassword }
   assert.equal((await call(finish, '', { ...recoveryBody, purpose: 'activation' })).status, 400)
   assert.equal((await call(finish, '', recoveryBody)).status, 200)
@@ -98,7 +102,7 @@ try {
   assert.equal((await call(finish, '', recoveryBody)).status, 400)
   assert.equal(mails.length, 2, 'Recovery for an unverified member must not send mail')
   const legacy = { name: 'Existing member', username: 'existing_member', email: 'existing@example.org' }
-  const legacyPassword = 'existing-personal-password'
+  const legacyPassword = 'existing-personal-password1'
   assert.equal((await call('/api/auth/admin/create-user', admin, { name: legacy.name, email: legacy.email,
     password: legacyPassword, role: 'user', data: { username: legacy.username } })).status, 200)
   const oldLegacySession = await login(legacy.username, legacyPassword)

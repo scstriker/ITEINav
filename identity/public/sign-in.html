@@ -21,8 +21,9 @@
     </form>
     <form id="complete" aria-describedby="status" hidden>
       <label for="code">邮件验证码</label><input id="code" name="code" autocomplete="one-time-code" required pattern="[0-9a-fA-F]{8}" maxlength="8">
-      <label for="new-password">新密码</label><input id="new-password" name="newPassword" type="password" autocomplete="new-password" required minlength="15" maxlength="128">
-      <label for="confirm-password">确认新密码</label><input id="confirm-password" name="confirmPassword" type="password" autocomplete="new-password" required minlength="15" maxlength="128">
+      <label for="new-password">新密码</label><input id="new-password" name="newPassword" type="password" autocomplete="new-password" required minlength="8" maxlength="128" pattern="(?=.*[A-Za-z])(?=.*[0-9]).*" aria-describedby="password-rule">
+      <p id="password-rule" class="note">8 至 128 位，至少包含一个英文字母和一个数字。</p>
+      <label for="confirm-password">确认新密码</label><input id="confirm-password" name="confirmPassword" type="password" autocomplete="new-password" required minlength="8" maxlength="128">
       <button type="submit">保存新密码</button>
     </form>
     <p id="status" role="status" aria-live="polite"></p>

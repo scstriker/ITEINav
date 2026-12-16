@@ -15,7 +15,7 @@ const path = relative => fileURLToPath(new URL(relative, import.meta.url))
 const pair = await generateKeyPair('RS256')
 const key = { ...await exportJWK(pair.publicKey), kid: 'local-access', alg: 'RS256' }
 const secret = options.secret ?? randomBytes(48).toString('base64url')
-const password = randomBytes(24).toString('base64url')
+const password = `A1${randomBytes(24).toString('base64url')}`
 const identityDir = path('../identity/dist/')
 // Miniflare 5 currently names every assets disk service `assets:storage`.
 // Share a temporary union directory to avoid cross-worker disk collisions; both bindings remain real assets services.

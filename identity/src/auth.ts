@@ -1,6 +1,15 @@
 import { betterAuth, type BetterAuthOptions } from 'better-auth'
+import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { admin, jwt, username } from 'better-auth/plugins'
 import { oauthProvider } from '@better-auth/oauth-provider'
+
+const MIN_PASSWORD_LENGTH = 8
+const MAX_PASSWORD_LENGTH = 128
+
+export function isValidPassword(password: unknown): password is string {
+  return typeof password === 'string' && password.length >= MIN_PASSWORD_LENGTH &&
+    password.length <= MAX_PASSWORD_LENGTH && /[A-Za-z]/.test(password) && /[0-9]/.test(password)
+}
 
 export interface IdentityOptions {
   database: BetterAuthOptions['database']
@@ -24,7 +33,26 @@ export function identityConfig(options: IdentityOptions) {
       enabled: true, storage: 'database', window: 60, max: 100,
       customRules: { '/sign-in/username': { window: 60, max: 5 }, '/admin/*': { window: 60, max: 30 } },
     },
-    emailAndPassword: { enabled: true, disableSignUp: true },
+    emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: MIN_PASSWORD_LENGTH, maxPasswordLength: MAX_PASSWORD_LENGTH },
+    hooks: { before: createAuthMiddleware(async ctx => {
+      let password: unknown
+      switch (ctx.path) {
+        case '/admin/create-user':
+          password = ctx.body?.password
+          if (password === undefined) return
+          break
+        case '/admin/set-user-password':
+        case '/change-password':
+        case '/reset-password':
+          password = ctx.body?.newPassword
+          break
+        default:
+          return
+      }
+      if (!isValidPassword(password)) {
+        throw new APIError('BAD_REQUEST', { code: 'INVALID_PASSWORD', message: '密码须为 8 至 128 位，且至少包含一个英文字母和一个数字。' })
+      }
+    }) },
     disabledPaths: ['/token', '/sign-in/email', '/is-username-available'],
     plugins: [
       username({ immutableUsername: true }),

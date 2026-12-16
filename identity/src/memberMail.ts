@@ -1,6 +1,7 @@
 import { constantTimeEqual, hashPassword } from 'better-auth/crypto'
 import { readBoundedBody } from '../../shared/boundedBody'
 import { memberEmail, memberUsername } from './memberProvision'
+import { isValidPassword } from './auth'
 
 export interface MemberMailEnv {
   AUTH_DB: D1Database
@@ -128,7 +129,7 @@ export async function finishMemberMail(request: Request, env: MemberMailEnv, bod
   const code = typeof body.code === 'string' ? body.code.trim().toLowerCase() : ''
   if (typeof challenge !== 'string' || !/^[0-9a-f-]{36}$/.test(challenge) || !/^[0-9a-f]{8}$/.test(code) ||
     (purpose !== 'activation' && purpose !== 'recovery')) return mailError('INVALID_CODE', 400)
-  if (typeof newPassword !== 'string' || newPassword.length < 15 || newPassword.length > 128 || newPassword === env.MEMBER_INITIAL_PASSWORD) {
+  if (!isValidPassword(newPassword) || newPassword === env.MEMBER_INITIAL_PASSWORD) {
     return mailError('INVALID_PASSWORD', 400)
   }
   if (!await takeRate(env, 'complete-ip', ipOf(request), 25)) return mailError('TRY_LATER', 429)

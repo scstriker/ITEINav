@@ -94,7 +94,7 @@ complete.addEventListener('submit', event => void submit(event, '正在保存…
     const result = await response.json()
     const messages = {
       INVALID_CODE: '验证码有误、已用过或已过期。请确认输入，或返回后重新申请。',
-      INVALID_PASSWORD: '新密码须为 15 至 128 位，请换一个密码。',
+      INVALID_PASSWORD: '请确认新密码符合页面要求，并使用与初始口令不同的密码。',
       TRY_LATER: '请求过多，请稍后重试。',
     }
     throw new Error(messages[result.code] || '暂时无法保存，请重试或联系管理员。')

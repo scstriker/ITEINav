@@ -8,7 +8,7 @@ import { createIdentity } from '../src/auth.ts'
 
 const origin = 'http://localhost:8789'
 const secret = randomBytes(48).toString('base64url')
-const password = randomBytes(24).toString('base64url')
+const password = `A1${randomBytes(24).toString('base64url')}`
 const mf = new Miniflare(convertV4MiniflareOptions({
   name: 'iteinav-identity',
   modules: [

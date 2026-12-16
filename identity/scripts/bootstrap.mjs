@@ -11,7 +11,7 @@ export async function createBootstrap(config) {
   if (config.authMode !== 'session' && !/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(config.teamDomain)) throw new Error('Invalid Access team domain')
   if (!/^[a-zA-Z0-9_]{3,30}$/.test(config.username) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(config.email)) throw new Error('Invalid administrator username or email')
   const secret = randomBytes(48).toString('base64url')
-  const password = randomBytes(24).toString('base64url')
+  const password = `A1${randomBytes(24).toString('base64url')}`
   const database = new DatabaseSync(':memory:')
   try {
     database.exec(readFileSync(new URL('../migrations/0001_identity.sql', import.meta.url), 'utf8'))
