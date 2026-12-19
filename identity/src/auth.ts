@@ -5,26 +5,51 @@ import { oauthProvider } from '@better-auth/oauth-provider'
 
 const MIN_PASSWORD_LENGTH = 8
 const MAX_PASSWORD_LENGTH = 128
+const COOKIE_DOMAIN_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/
 
 export function isValidPassword(password: unknown): password is string {
   return typeof password === 'string' && password.length >= MIN_PASSWORD_LENGTH &&
     password.length <= MAX_PASSWORD_LENGTH && /[A-Za-z]/.test(password) && /[0-9]/.test(password)
 }
 
+export function normalizeCookieDomain(cookieDomain: string | undefined, baseURL: string): string | undefined {
+  if (cookieDomain === undefined) return undefined
+  const trimmed = cookieDomain.trim().toLowerCase()
+  if (!trimmed) return undefined
+  const root = trimmed.startsWith('.') ? trimmed.slice(1) : trimmed
+  if (!COOKIE_DOMAIN_PATTERN.test(root) || /^\d+(?:\.\d+)+$/.test(root)) {
+    throw new Error(`Invalid COOKIE_DOMAIN "${cookieDomain}"`)
+  }
+  const baseHostname = new URL(baseURL).hostname.toLowerCase()
+  if (baseHostname !== root && !baseHostname.endsWith(`.${root}`)) {
+    throw new Error(`COOKIE_DOMAIN "${cookieDomain}" does not match AUTH_URL hostname "${baseHostname}"`)
+  }
+  return `.${root}`
+}
+
 export interface IdentityOptions {
   database: BetterAuthOptions['database']
   baseURL: string
   secret: string
+  cookieDomain?: string
   canCreateSession?: (userId: string) => Promise<boolean>
 }
 
 export function identityConfig(options: IdentityOptions) {
+  const cookieDomain = normalizeCookieDomain(options.cookieDomain, options.baseURL)
   return {
     database: options.database,
     baseURL: options.baseURL,
     secret: options.secret,
     trustedOrigins: [new URL(options.baseURL).origin],
-    advanced: { disableOriginCheck: false, ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] } },
+    advanced: {
+      disableOriginCheck: false,
+      ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] },
+      ...(cookieDomain ? {
+        cookiePrefix: 'iteinav',
+        crossSubDomainCookies: { enabled: true, domain: cookieDomain },
+      } : {}),
+    },
     session: { cookieCache: { enabled: false }, expiresIn: 8 * 60 * 60 },
     databaseHooks: options.canCreateSession ? { session: { create: { before: async session =>
       (await options.canCreateSession!(session.userId)) ? undefined : false,
