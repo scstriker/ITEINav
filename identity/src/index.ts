@@ -1,5 +1,5 @@
 import { WorkerEntrypoint } from 'cloudflare:workers'
-import { createIdentity } from './auth'
+import { createIdentity, normalizeCookieDomain } from './auth'
 import tokens from '../../itei-design-system/tokens.css'
 import { loggedRequest } from '../../shared/requestLog'
 import { activationConfigured, finishMemberMail, isMemberJson, mailError, memberBody, pendingLogin, startRecovery } from './memberMail'
@@ -11,6 +11,7 @@ export interface IdentityEnv {
   AUTH_URL: string
   NAV_URL?: string
   AUTH_MODE?: 'access' | 'session'
+  COOKIE_DOMAIN?: string
   BETTER_AUTH_SECRET: string
   MEMBER_INITIAL_PASSWORD?: string
   RESEND_API_KEY?: string
@@ -19,8 +20,22 @@ export interface IdentityEnv {
 
 function workerIdentity(env: IdentityEnv) {
   return createIdentity({ database: env.AUTH_DB, baseURL: env.AUTH_URL, secret: env.BETTER_AUTH_SECRET,
+    cookieDomain: env.COOKIE_DOMAIN,
     canCreateSession: async id => !await env.AUTH_DB.prepare('SELECT user_id FROM member_pending WHERE user_id = ?').bind(id).first(),
   })
+}
+
+function legacyHostCookieCleanup(env: IdentityEnv): string | null {
+  if (!normalizeCookieDomain(env.COOKIE_DOMAIN, env.AUTH_URL)) return null
+  return new URL(env.AUTH_URL).protocol === 'https:'
+    ? '__Secure-better-auth.session_token=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax'
+    : 'better-auth.session_token=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax'
+}
+
+function appendSetCookie(response: Response, cookieHeader: string): Response {
+  const headers = new Headers(response.headers)
+  headers.append('set-cookie', cookieHeader)
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
 }
 
 export class IdentityDirectory extends WorkerEntrypoint<IdentityEnv> {
@@ -44,11 +59,12 @@ export class IdentityDirectory extends WorkerEntrypoint<IdentityEnv> {
   // Service-binding RPC only. No public HTTP route exposes account lookups.
   async getAccountByEmail(email: string) {
     const row = await this.env.AUTH_DB.prepare(
-      `SELECT id, username, email, role, banned FROM user WHERE email = ? COLLATE NOCASE
+      `SELECT id, username, name, email, role, banned FROM user WHERE email = ? COLLATE NOCASE
         AND NOT EXISTS (SELECT 1 FROM member_pending WHERE user_id = user.id)`,
-    ).bind(email).first<{ id: string; username: string; email: string; role: string; banned: number }>()
+    ).bind(email).first<{ id: string; username: string; name: string | null; email: string; role: string; banned: number }>()
     if (!row) return null
-    return { id: row.id, username: row.username, email: row.email, role: row.role, active: !row.banned }
+    const name = row.name?.trim()
+    return { id: row.id, username: row.username, ...(name ? { name } : {}), email: row.email, role: row.role, active: !row.banned }
   }
 }
 
@@ -67,9 +83,16 @@ export default class IdentityWorker extends WorkerEntrypoint<IdentityEnv> {
     let response: Response
     if (url.pathname === '/health') response = Response.json({ status: 'ok', service: 'iteinav-identity' })
     else if (url.pathname === '/navigation') {
-      response = this.env.AUTH_MODE === 'session'
-        ? Response.json({ url: `${this.env.AUTH_URL}/sign-in`, login_url: `${this.env.AUTH_URL}/` })
-        : this.env.NAV_URL ? Response.json({ url: `${this.env.NAV_URL}/cdn-cgi/access/logout` }) : Response.json({ url: null })
+      if (this.env.AUTH_MODE === 'session') {
+        const cookieDomain = normalizeCookieDomain(this.env.COOKIE_DOMAIN, this.env.AUTH_URL)
+        response = Response.json({
+          url: `${this.env.AUTH_URL}/sign-in`,
+          login_url: `${this.env.AUTH_URL}/`,
+          ...(cookieDomain ? { cookie_domain: cookieDomain } : {}),
+        })
+      } else {
+        response = this.env.NAV_URL ? Response.json({ url: `${this.env.NAV_URL}/cdn-cgi/access/logout` }) : Response.json({ url: null })
+      }
     }
     else if (url.pathname === '/tokens.css') response = new Response(tokens, { headers: { 'content-type': 'text/css; charset=utf-8' } })
     else if (url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/.well-known/')) {
@@ -95,7 +118,16 @@ export default class IdentityWorker extends WorkerEntrypoint<IdentityEnv> {
       if (pending) return pending
       const headers = new Headers(request.headers)
       headers.delete('content-length')
-      return auth.handler(new Request(request.url, { method: 'POST', headers, body: JSON.stringify(body) }))
+      const response = await auth.handler(new Request(request.url, { method: 'POST', headers, body: JSON.stringify(body) }))
+      const cleanup = legacyHostCookieCleanup(this.env)
+      return cleanup && response.ok && response.headers.getSetCookie().some(v => v.includes('iteinav.session_token='))
+        ? appendSetCookie(response, cleanup)
+        : response
+    }
+    if (url.pathname === '/api/auth/sign-out' && request.method === 'POST') {
+      const response = await auth.handler(request)
+      const cleanup = legacyHostCookieCleanup(this.env)
+      return cleanup && response.ok ? appendSetCookie(response, cleanup) : response
     }
     if (!url.pathname.startsWith('/api/auth/iteinav/')) return auth.handler(request)
     if (request.method !== 'POST') return mailError('METHOD_NOT_ALLOWED', 405)

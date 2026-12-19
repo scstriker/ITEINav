@@ -59,8 +59,44 @@ showLogin.onclick = () => {
   show(form)
 }
 
+const DOMAIN_LABEL = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/
+
+function parseSignInQuery(search) {
+  if (!search || search === '?') return { returnTo: null, oauthQuery: '' }
+  const params = new URLSearchParams(search)
+  if (!params.has('return_to')) return { returnTo: null, oauthQuery: search.slice(1) }
+  const values = params.getAll('return_to')
+  const returnTo = values.length === 1 ? values[0] : null
+  params.delete('return_to')
+  return { returnTo, oauthQuery: params.toString() }
+}
+
+function resolveSafeReturnTo(rawReturnTo, currentLocation, cookieDomain) {
+  if (typeof rawReturnTo !== 'string' || !rawReturnTo || rawReturnTo !== rawReturnTo.trim()) return null
+  if (/[\u0000-\u001f\u007f\\]/.test(rawReturnTo)) return null
+  let parsed
+  try {
+    parsed = new URL(rawReturnTo)
+  } catch {
+    return null
+  }
+  if (parsed.username || parsed.password) return null
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null
+  if (parsed.origin === currentLocation.origin) return parsed.href
+  if (typeof cookieDomain !== 'string' || !cookieDomain.trim()) return null
+  if (currentLocation.protocol !== 'https:' || parsed.protocol !== 'https:' || parsed.port) return null
+  const rootDomain = cookieDomain.trim().replace(/^\./, '').toLowerCase()
+  if (!DOMAIN_LABEL.test(rootDomain) || /^\d+(?:\.\d+)+$/.test(rootDomain)) return null
+  const currentHost = currentLocation.hostname.toLowerCase()
+  if (currentHost !== rootDomain && !currentHost.endsWith('.' + rootDomain)) return null
+  const targetHost = parsed.hostname.toLowerCase()
+  if (!DOMAIN_LABEL.test(targetHost) || !targetHost.endsWith('.' + rootDomain)) return null
+  return parsed.href
+}
+
 form.addEventListener('submit', event => void submit(event, '正在登录…', async fields => {
-    if (location.search) fields.oauth_query = location.search.slice(1)
+    const { returnTo, oauthQuery } = parseSignInQuery(location.search)
+    if (oauthQuery) fields.oauth_query = oauthQuery
     const response = await send('/sign-in/username', fields)
     const result = await response.json()
     if (!response.ok) throw new Error(response.status === 429 ? '请求过多，请稍后重试。' : '用户名或密码错误，或账号已停用。')
@@ -73,7 +109,9 @@ form.addEventListener('submit', event => void submit(event, '正在登录…', a
     if (result.redirect && result.url) location.assign(result.url)
     else {
       const navigation = await (await fetch('/navigation', { cache: 'no-store' })).json()
-      if (navigation.login_url && new URL(navigation.login_url).origin === location.origin) location.assign(navigation.login_url)
+      const safeReturnTo = resolveSafeReturnTo(returnTo, location, navigation.cookie_domain)
+      if (safeReturnTo) location.assign(safeReturnTo)
+      else if (navigation.login_url && new URL(navigation.login_url).origin === location.origin) location.assign(navigation.login_url)
       else if (result.user?.role === 'admin') location.assign('/admin.html')
       else status.textContent = '已登录，请返回应用继续访问。'
     }
